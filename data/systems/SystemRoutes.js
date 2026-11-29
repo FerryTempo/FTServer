@@ -18,6 +18,7 @@ const terminals = {
 export const systemRoutes = {
   'kcwt-ws': {
     system: 'kcwt',
+    timeZone: 'America/Los_Angeles',
     maxBoatSlots: 3,
     routeName: 'West Seattle / Seattle',
     defaultCrossingSeconds: 600,
@@ -26,6 +27,7 @@ export const systemRoutes = {
   },
   'kcwt-vi': {
     system: 'kcwt',
+    timeZone: 'America/Los_Angeles',
     maxBoatSlots: 3,
     routeName: 'Vashon / Seattle',
     defaultCrossingSeconds: 1320,
@@ -41,6 +43,7 @@ export const systemRoutes = {
   },
   'sif': {
     system: 'sif',
+    timeZone: 'America/New_York',
     routeName: 'St. George / Whitehall',
     defaultCrossingSeconds: 1500,
     maxBoatSlots: 7,
@@ -103,4 +106,13 @@ export const systemRoutePositionData = Object.fromEntries(Object.entries(systemR
  */
 export function isWsfRoute(routeId) {
   return !systemRoutes.hasOwnProperty(routeId);
+}
+
+/**
+ * The time zone a route's times read in (pushes, Live Activities): its system's, else WSF's.
+ * @param {string} routeId - Route abbreviation.
+ * @return {string} IANA zone.
+ */
+export function routeTimeZone(routeId) {
+  return systemRoutes[routeId]?.timeZone || 'America/Los_Angeles';
 }

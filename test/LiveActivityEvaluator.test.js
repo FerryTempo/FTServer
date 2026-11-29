@@ -62,6 +62,16 @@ describe('LiveActivityEvaluator', () => {
     });
   }
 
+  test('reads times in the route\'s own time zone', async () => {
+    store.create({
+      deviceId: 'd1', environment: 'sandbox', routeId: 'sif', direction: 'ES', departingTerminalAbbrev: 'STG',
+      departingName: 'St. George', arrivingName: 'Whitehall', scheduledDeparture: departure, status: 'pending',
+    });
+    await evaluator.process({'sif': {boatData: {}}}, departure - leadSeconds);
+    // 1_800_000_000 is midnight in Seattle, 3:00 AM in New York.
+    expect(pushes[0].aps.alert.body).toBe('Tracking the 3:00 AM sailing.');
+  });
+
   test('starts with push-to-start at the lead time, not before', async () => {
     const id = track();
     await evaluator.process(snapshot(), departure - leadSeconds - 60);

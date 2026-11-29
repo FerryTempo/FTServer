@@ -1,5 +1,6 @@
 // Drives Live Activities for tracked sailings from each processed snapshot: a push-to-start
 // leadSeconds before departure, updates when the boat's state changes, and an end on arrival.
+import {routeTimeZone} from '../../data/systems/SystemRoutes.js';
 
 export const leadSeconds = 30 * 60;
 const dismissSeconds = 10 * 60;
@@ -11,9 +12,10 @@ function roundToMinute(epochSeconds) {
   return Number.isFinite(epochSeconds) ? Math.round(epochSeconds / 60) * 60 : null;
 }
 
-function clockText(epochSeconds) {
+/** A time as the route's riders read it (Pacific for WSF, New York for the Staten Island Ferry). */
+function clockText(epochSeconds, routeId) {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Los_Angeles',
+    timeZone: routeTimeZone(routeId),
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(epochSeconds * 1000));
@@ -164,7 +166,7 @@ class LiveActivityEvaluator {
       if (state.phase === 'arrived') {
         aps.alert = {
           title: `${state.vesselName || 'Your boat'} arrived in ${activity.arrivingName}`,
-          body: `The ${clockText(activity.scheduledDeparture)} from ${activity.departingName}`,
+          body: `The ${clockText(activity.scheduledDeparture, activity.routeId)} from ${activity.departingName}`,
         };
       }
       const result = await this.send(activity.updateToken, aps, activity, 10);
@@ -188,12 +190,12 @@ class LiveActivityEvaluator {
     if (departed) {
       aps.alert = {
         title: `${vessel} left ${activity.departingName}`,
-        body: state.eta ? `Arrives ${activity.arrivingName} ${clockText(state.eta)}` : `Bound for ${activity.arrivingName}`,
+        body: state.eta ? `Arrives ${activity.arrivingName} ${clockText(state.eta, activity.routeId)}` : `Bound for ${activity.arrivingName}`,
       };
     } else if (nearing) {
       aps.alert = {
         title: `${vessel} is 5 minutes from ${activity.arrivingName}`,
-        body: `Arrives ${clockText(state.eta)}`,
+        body: `Arrives ${clockText(state.eta, activity.routeId)}`,
       };
     }
     const ticked = previous != null && state.minutes !== previous.minutes;
@@ -220,7 +222,7 @@ class LiveActivityEvaluator {
       },
       'alert': {
         title: `${activity.departingName} → ${activity.arrivingName}`,
-        body: `Tracking the ${clockText(activity.scheduledDeparture)} sailing.`,
+        body: `Tracking the ${clockText(activity.scheduledDeparture, activity.routeId)} sailing.`,
       },
     };
   }

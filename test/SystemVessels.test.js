@@ -108,6 +108,50 @@ describe('SystemVessels', () => {
     expect(localTime(boatRecord(buildSystemData(at('08:10')), 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('08:00');
   });
 
+  test('a spare that leaves takes the sailing that was due; the boat that held it takes the next', () => {
+    const MARCHI = 366952870;
+    // Newhouse docks at St. George at 12:52 for the 1:00; Marchi, a spare, has sat there all morning.
+    updatePositions('sif', [position(MARCHI, ST_GEORGE, at('08:00'))]);
+    buildSystemData(at('08:00'));
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('12:40'), 15, 225)]);
+    buildSystemData(at('12:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('12:52')), position(MARCHI, ST_GEORGE, at('12:52'))]);
+    expect(localTime(boatRecord(buildSystemData(at('12:53')), 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('13:00');
+
+    // Marchi makes the 1:00, late; Ollis stays.
+    updatePositions('sif', [position(MARCHI, MID_HARBOUR, at('13:07'), 15, 45), position(OLLIS, ST_GEORGE, at('13:07'))]);
+    const data = buildSystemData(at('13:07'));
+    expect(localTime(boatRecord(data, 'Sen. John J. Marchi').ScheduledDeparture)).toBe('13:00');
+    expect(localTime(boatRecord(data, 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('13:30');
+  });
+
+  test('a boat that has just left doesn\'t dock again on a stale position', () => {
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('07:40'), 15, 225)]);
+    buildSystemData(at('07:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:52'))]);
+    buildSystemData(at('07:53'));
+    const justOut = {lat: ST_GEORGE.lat + 0.0018, lon: ST_GEORGE.lon + 0.0012};
+    updatePositions('sif', [{...position(OLLIS, {lat: 40.6475, lon: -74.0685}, at('08:02'), 9, 45), source: 'ais'}]);
+    buildSystemData(at('08:02'));
+    // A feed position stamped later but from before it left doesn't replace AIS's...
+    updatePositions('sif', [{...position(OLLIS, ST_GEORGE, at('08:03')), source: 'feed'}]);
+    expect(boatRecord(buildSystemData(at('08:03')), 'SSG Michael H. Ollis')).toMatchObject({AtDock: false});
+    // ...and a slow position near the dock just after leaving isn't docking.
+    updatePositions('sif', [{...position(OLLIS, justOut, at('08:04'), 1.5, 45), source: 'ais'}]);
+    const record = boatRecord(buildSystemData(at('08:04')), 'SSG Michael H. Ollis');
+    expect(record).toMatchObject({AtDock: false});
+    expect(localTime(record.ScheduledDeparture)).toBe('08:00');
+  });
+
+  test('a boat the operator lists out of service is left out, whatever the source', () => {
+    const DOC_MAYNARD = 338224000;
+    const pier50 = {lat: 47.601166, lon: -122.33886};
+    const seattleTime = gtfsInstant('2026-12-02', 10 * 3600, 'America/Los_Angeles');
+    updatePositions('kcwt', [{...position(DOC_MAYNARD, pier50, seattleTime), inService: false, source: 'feed'}]);
+    updatePositions('kcwt', [{...position(DOC_MAYNARD, pier50, seattleTime + 30), source: 'ais'}]);
+    expect(buildSystemData(seattleTime + 30).vessels).toHaveLength(0);
+  });
+
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
     expect(buildSystemData(at('08:00')).vessels).toHaveLength(0);

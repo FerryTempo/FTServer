@@ -45,6 +45,7 @@ export function parseKCWTFeed(feed) {
         time: feedTime(vessel.datetime, feed.timestamp),
         inService: vessel.inservice === 'True',
         routeHint: ROUTE_HINTS[vessel.route] || null,
+        source: 'feed',
       }));
   const text = String(feed?.custmsgtxt || '').replace(/\s+/g, ' ').trim();
   return {

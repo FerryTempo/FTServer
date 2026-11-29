@@ -38,6 +38,7 @@ function handleSystemPosition(aisMessage) {
         speed: report.Sog,
         heading,
         time: Number.isFinite(time) ? Math.floor(time / 1000) : Math.floor(Date.now() / 1000),
+        source: 'ais',
     }});
     return true;
 }

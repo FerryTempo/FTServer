@@ -42,8 +42,17 @@ const SPARE_SECONDS = 10 * 60;
 // A departure this far from its sailing's time isn't that sailing (an empty move).
 const SAILING_EARLY_SECONDS = 30 * 60;
 const SAILING_LATE_SECONDS = 3 * 60 * 60;
+// A boat that has just left a terminal docks there again only once it has stopped close in.
+const REDOCK_SECONDS = 5 * 60;
+const REDOCK_RADIUS_KM = 0.15;
+// Boats leave up to this long before a sailing's time and are still on it.
+const EARLY_LEAVE_SECONDS = 3 * 60;
+// How much newer than an AIS position a feed position must be to replace it.
+const FEED_GRACE_SECONDS = 90;
 
 const latestPositions = {};
+// The operator's in-service flag by boat (King County's feed), whichever source the position is from.
+const operatorInService = {};
 const vesselState = {};
 const takenSailings = {};
 const systemMessages = {};
@@ -92,8 +101,15 @@ export function updatePositions(systemId, positions) {
   for (const position of positions) {
     const boat = fleet.find((candidate) => String(candidate.mmsi) === String(position.mmsi));
     if (!boat || !Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
+    if (typeof position.inService === 'boolean') {
+      operatorInService[boat.vesselId] = position.inService;
+    }
     const previous = latestPositions[systemId][boat.vesselId];
-    if (!previous || position.time >= previous.time) {
+    // AIS (to the second) outranks the operator's feed (to the minute): a feed position stamped a
+    // minute later can be older, and would put a boat that has left back at the dock.
+    const outranked = previous?.source === 'ais' && position.source !== 'ais' &&
+      position.time < previous.time + FEED_GRACE_SECONDS;
+    if (!previous || (position.time >= previous.time && !outranked)) {
       latestPositions[systemId][boat.vesselId] = {...position};
     }
   }
@@ -115,6 +131,11 @@ function dockedTerminal(systemId, state, position) {
       .map((abbrev) => ({abbrev, km: distanceKm(point, [systemTerminals[abbrev].lat, systemTerminals[abbrev].lon])}))
       .sort((first, second) => first.km - second.km)[0];
   if (!nearest) return null;
+  if (!state.docked && state.terminal === nearest.abbrev && state.leftAt &&
+      position.time - state.leftAt < REDOCK_SECONDS &&
+      (nearest.km > REDOCK_RADIUS_KM || (position.speed ?? 0) > 0.5)) {
+    return null;
+  }
   if (state.docked && state.terminal === nearest.abbrev && nearest.km <= UNDOCK_RADIUS_KM &&
       (position.speed ?? 0) <= DOCK_SPEED_KNOTS * 1.5) {
     return nearest.abbrev;
@@ -221,7 +242,7 @@ export function buildSystemData(now) {
     for (const boat of fleet) {
       const position = latestPositions[systemId]?.[boat.vesselId];
       const state = vesselState[boat.vesselId] ??= {};
-      if (!position || now - position.time > STALE_SECONDS || position.inService === false) {
+      if (!position || now - position.time > STALE_SECONDS || operatorInService[boat.vesselId] === false) {
         continue;
       }
       const terminal = dockedTerminal(systemId, state, position);
@@ -243,10 +264,20 @@ export function buildSystemData(now) {
         // Just left: on the sailing it was waiting for, if it left near that sailing's time.
         state.docked = false;
         state.leftAt = position.time;
-        const sailing = state.claim;
+        // Leaving is the evidence: a boat without a sailing (a spare brought in, or one another boat
+        // was expected to make) is on the latest sailing due from here (it's running late), else the
+        // next one if it's leaving a little early.
+        const key = takenKey(routeId, state.terminal, sailingDay);
+        const open = today[routeId].filter((candidate) => candidate.from === state.terminal &&
+          !takenSailings[key]?.has(candidate.departure));
+        const due = open.filter((candidate) => candidate.departure <= position.time + EARLY_LEAVE_SECONDS &&
+          candidate.departure >= position.time - LATE_SECONDS).pop()?.departure ??
+          open.find((candidate) => candidate.departure > position.time &&
+            candidate.departure <= position.time + SAILING_EARLY_SECONDS)?.departure ?? null;
+        const near = (sailing) => sailing && position.time >= sailing - SAILING_EARLY_SECONDS &&
+          position.time <= sailing + SAILING_LATE_SECONDS;
+        state.sailing = near(state.claim) ? state.claim : due;
         state.claim = null;
-        state.sailing = sailing && position.time >= sailing - SAILING_EARLY_SECONDS &&
-          position.time <= sailing + SAILING_LATE_SECONDS ? sailing : null;
         if (state.sailing) {
           const key = takenKey(routeId, state.terminal, sailingDayOf(state.sailing, timetable.timeZone));
           (takenSailings[key] ??= new Set()).add(state.sailing);
@@ -416,7 +447,7 @@ export function buildSystemReferenceSchedule(routeId, now) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, vesselState, takenSailings, systemMessages]) {
+  for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages]) {
     for (const key of Object.keys(store)) delete store[key];
   }
 }

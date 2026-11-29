@@ -206,3 +206,14 @@ describe('SystemVessels', () => {
     })]);
   });
 });
+
+describe('TimetableRefresh', () => {
+  test('a rebuilt timetable missing a route, or unchanged, is refused', async () => {
+    const {refusal} = await import('../src/systems/TimetableRefresh.js');
+    const current = systemTimetables.kcwt;
+    expect(refusal(current, JSON.parse(JSON.stringify(current)))).toBe('unchanged');
+    const withoutVashon = {...current, trips: current.trips.filter((trip) => trip[0] !== 'kcwt-vi')};
+    expect(refusal(current, withoutVashon)).toBe('no trips for kcwt-vi');
+    expect(refusal(current, {...current, feedVersion: 'next'})).toBeNull();
+  });
+});

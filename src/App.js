@@ -71,6 +71,7 @@ import {
   updateSystemMessage,
 } from './systems/SystemVessels.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
+import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -1329,6 +1330,9 @@ setInterval(fetchScheduleAlertDataForRoutes, scheduleAlertFetchInterval);
 logger.info(`Fetching terminal sailing space data every ${terminalSailingSpaceFetchInterval / 1000} seconds.`);
 fetchTerminalSailingSpaceDataForPorts();
 setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInterval);
+
+// Other systems' timetables: refreshed weekly from their GTFS feeds (src/systems/TimetableRefresh.js).
+startTimetableRefresh(logger);
 
 // King County Water Taxi positions and alert message (src/systems/KCWTFeed.js).
 const kcwtFetchInterval = 10000;

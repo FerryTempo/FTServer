@@ -116,3 +116,19 @@ export function isWsfRoute(routeId) {
 export function routeTimeZone(routeId) {
   return systemRoutes[routeId]?.timeZone || 'America/Los_Angeles';
 }
+
+/** Each system's name on the server's pages (WSF's short name, the others' operators' official names). */
+export const systemNames = {
+  wsf: 'WSF',
+  kcwt: 'King County Water Taxi',
+  sif: 'Staten Island Ferry',
+};
+
+/**
+ * The system a route belongs to.
+ * @param {string} routeId - Route abbreviation (or WSF route group).
+ * @return {string} 'wsf', 'kcwt' or 'sif'.
+ */
+export function routeSystemId(routeId) {
+  return systemRoutes[routeId]?.system || 'wsf';
+}

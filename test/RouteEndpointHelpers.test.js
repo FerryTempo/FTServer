@@ -5,6 +5,7 @@ import {
   DEVICE_BOAT_FIELDS,
   DEVICE_PORT_FIELDS,
   getDebugRouteLinks,
+  getDebugRouteSections,
   isKnownRouteOrRouteGroup,
   isRouteGroupLeg,
   resolveRouteView,
@@ -268,5 +269,17 @@ describe('Route endpoint helpers', () => {
     expect(triangle.legs[1].progressHref).toContain('/progress?routeId=f-v');
     expect(fv.progressHref).toContain('/progress?routeId=f-v');
     expect(debugLinks.find((link) => link.routeId === 'f-v')).toBeUndefined();
+  });
+
+  test('groups the index page\'s routes and anomalies by system', () => {
+    const anomalies = [{routeAbbreviation: 'sea-bi'}, {routeAbbreviation: 'f-v'}];
+    const sections = getDebugRouteSections(anomalies);
+    expect(sections.map((section) => section.title)).toEqual([
+      'Routes: WSF', 'Routes: King County Water Taxi', 'Routes: Staten Island Ferry',
+    ]);
+    expect(sections[0].routeLinks.map((link) => link.routeId)).toContain('triangle');
+    expect(sections[0].anomalies).toEqual(anomalies);
+    expect(sections[1].routeLinks.map((link) => link.routeId)).toEqual(['kcwt-ws', 'kcwt-vi']);
+    expect(sections[2]).toMatchObject({anchor: 'route-anomalies-sif', anomalies: []});
   });
 });

@@ -40,50 +40,51 @@ html(lang='en')
         ul
             li
                 a(href="/debug/devices" class="secondary") /debug/devices
-        h2 Routes:
-        ul
-            each routeLink in routeLinks
-                li
-                    a(href=routeLink.dataHref class="contrast") #{routeLink.label}
-                    if routeLink.legs
-                        ul
-                            each legLink in routeLink.legs
+        each section in routeSections
+            h2= section.title
+            ul
+                each routeLink in section.routeLinks
+                    li
+                        a(href=routeLink.dataHref class="contrast") #{routeLink.label}
+                        if routeLink.legs
+                            ul
+                                each legLink in routeLink.legs
+                                    li
+                                        a(href=legLink.dataHref class="contrast") #{legLink.routeId} leg debug
+                                        ul
+                                            li
+                                                a(href=legLink.progressHref class="contrast") route & progress test
+                                            li
+                                                if routeAnomalySummary[legLink.routeId].count
+                                                    a(href="#" + section.anchor class="anomaly") Route anomalies: #{routeAnomalySummary[legLink.routeId].count}
+                                                else
+                                                    span(class="muted") Route anomalies: none
+                        else
+                            ul
                                 li
-                                    a(href=legLink.dataHref class="contrast") #{legLink.routeId} leg debug
-                                    ul
-                                        li
-                                            a(href=legLink.progressHref class="contrast") route & progress test
-                                        li
-                                            if routeAnomalySummary[legLink.routeId].count
-                                                a(href="#route-anomalies" class="anomaly") Route anomalies: #{routeAnomalySummary[legLink.routeId].count}
-                                            else
-                                                span(class="muted") Route anomalies: none
-                    else
-                        ul
-                            li
-                                a(href=routeLink.progressHref class="contrast") route & progress test
-                            li
-                                if routeAnomalySummary[routeLink.routeId].count
-                                    a(href="#route-anomalies" class="anomaly") Route anomalies: #{routeAnomalySummary[routeLink.routeId].count}
-                                else
-                                    span(class="muted") Route anomalies: none
-        h2(id="route-anomalies") Route Anomalies
-        if sailingAnomalies.length
-            table
-                thead
-                    tr
-                        th Time
-                        th Route
-                        th Vessel
-                        th Position
-                        th Terminals
-                tbody
-                    each anomaly in sailingAnomalies
+                                    a(href=routeLink.progressHref class="contrast") route & progress test
+                                li
+                                    if routeAnomalySummary[routeLink.routeId].count
+                                        a(href="#" + section.anchor class="anomaly") Route anomalies: #{routeAnomalySummary[routeLink.routeId].count}
+                                    else
+                                        span(class="muted") Route anomalies: none
+            h3(id=section.anchor) Route Anomalies
+            if section.anomalies.length
+                table
+                    thead
                         tr
-                            td= anomaly.observedAtDisplay
-                            td= anomaly.routeAbbreviation
-                            td #{anomaly.vesselName} (#{anomaly.vesselId || anomaly.mmsi || anomaly.vesselKey})
-                            td #{anomaly.oldPosition} → #{anomaly.newPosition}
-                            td #{anomaly.oldDepartingTerminalName || '?'} → #{anomaly.oldArrivingTerminalName || '?'} / #{anomaly.newDepartingTerminalName || '?'} → #{anomaly.newArrivingTerminalName || '?'}
-        else
-            p(class="muted") No route position anomalies observed since server start.
+                            th Time
+                            th Route
+                            th Vessel
+                            th Position
+                            th Terminals
+                    tbody
+                        each anomaly in section.anomalies
+                            tr
+                                td= anomaly.observedAtDisplay
+                                td= anomaly.routeAbbreviation
+                                td #{anomaly.vesselName} (#{anomaly.vesselId || anomaly.mmsi || anomaly.vesselKey})
+                                td #{anomaly.oldPosition} → #{anomaly.newPosition}
+                                td #{anomaly.oldDepartingTerminalName || '?'} → #{anomaly.oldArrivingTerminalName || '?'} / #{anomaly.newDepartingTerminalName || '?'} → #{anomaly.newArrivingTerminalName || '?'}
+            else
+                p(class="muted") No route position anomalies observed since server start.

@@ -28,7 +28,7 @@ import {
   buildReferenceScheduleGroupResponse,
   buildRouteGroupResponse,
   buildDeviceRouteData,
-  getDebugRouteLinks,
+  getDebugRouteSections,
   isKnownRouteOrRouteGroup,
   isRouteGroupLeg,
   resolveRouteView,
@@ -576,9 +576,8 @@ app.get('/', (request, response) => {
   const sanitizedVersion = validator.escape(appVersion);  // Escapes HTML special characters
   response.render('index', {
     version: sanitizedVersion,
-    sailingAnomalies,
     routeAnomalySummary: getRouteAnomalySummary(),
-    routeLinks: getDebugRouteLinks(),
+    routeSections: getDebugRouteSections(sailingAnomalies),
   });
 });
 

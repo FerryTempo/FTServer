@@ -460,6 +460,30 @@ export function buildSystemReferenceSchedule(routeId, now) {
   };
 }
 
+/**
+ * What the systems know now, for /debug/systems: each boat's latest position (its source and age) and
+ * state, and each timetable's feed and dates.
+ * @param {number} now - Epoch seconds.
+ * @return {object} Debug summary.
+ */
+export function getSystemDebug(now) {
+  return Object.fromEntries(Object.entries(systemFleets).map(([systemId, fleet]) => [systemId, {
+    timetable: (({feedVersion, validFrom, validThru}) => ({feedVersion, validFrom, validThru}))(systemTimetables[systemId]),
+    message: systemMessages[systemId] || null,
+    feedAlerts: feedAlerts[systemId] || {},
+    boats: fleet.map((boat) => {
+      const position = latestPositions[systemId]?.[boat.vesselId];
+      return {
+        name: boat.name,
+        mmsi: boat.mmsi,
+        position: position ? {...position, ageSeconds: now - position.time} : null,
+        operatorInService: operatorInService[boat.vesselId] ?? null,
+        state: vesselState[boat.vesselId] || null,
+      };
+    }),
+  }]));
+}
+
 /** Forget all live state (tests). */
 export function resetSystemState() {
   for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {

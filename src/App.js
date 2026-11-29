@@ -67,6 +67,7 @@ import {
   applySystemAlerts,
   buildSystemData,
   buildSystemReferenceSchedule,
+  getSystemDebug,
   updatePositions as updateSystemPositions,
   updateFeedAlerts,
   updateSystemMessage,
@@ -911,6 +912,13 @@ app.get('/api/v1/sun-times/:city', (request, response) => {
     response.writeHead(400);
     response.end(`Unknown city requested: ${city}`);
   }
+});
+
+// Other systems' boats (positions, sources, sailing state) and timetables (src/systems).
+app.get('/debug/systems', (request, response) => {
+  response.setHeader('Content-Type', 'application/json');
+  response.writeHead(200);
+  response.end(JSON.stringify(getSystemDebug(getCurrentEpochSeconds()), null, 2));
 });
 
 // Endpoint for fetching route data.

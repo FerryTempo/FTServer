@@ -45,3 +45,36 @@ describe('EnvironmentData', () => {
     expect(environmentRequestProblem('sky', 'seattle', 2030, now)).toMatch(/out of range/);
   });
 });
+
+describe('Weather', () => {
+  test('the current hour\'s forecast, with the day\'s high and low', async () => {
+    const {fetchTemperature} = await import('../src/environment/Weather.js');
+    const responses = {
+      points: {properties: {forecastHourly: 'hourly', forecastGridData: 'grid'}},
+      hourly: {properties: {periods: [{startTime: '2026-11-29T13:00:00-05:00', temperature: 46, temperatureUnit: 'F'}]}},
+      grid: {properties: {
+        temperature: {uom: 'wmoUnit:degC', values: [{validTime: '2026-11-29T18:00:00+00:00/PT1H', value: 8}]},
+        maxTemperature: {uom: 'wmoUnit:degC', values: [{validTime: '2026-11-29T12:00:00+00:00/PT12H', value: 10.6}]},
+        minTemperature: {uom: 'wmoUnit:degC', values: [{validTime: '2026-11-29T00:00:00+00:00/PT13H', value: 6.1}]},
+      }},
+    };
+    const get = async (url) => url.includes('/points/') ? responses.points : responses[url];
+    expect(await fetchTemperature(40.7, -74.0, get, 1796000000)).toEqual({
+      temperatureFahrenheit: 46, highFahrenheit: 51, lowFahrenheit: 43, observedAt: Date.parse('2026-11-29T18:00:00Z') / 1000,
+    });
+  });
+
+  test('marine points without an hourly forecast use the grid value covering now', async () => {
+    const {fetchTemperature} = await import('../src/environment/Weather.js');
+    const now = Date.parse('2026-11-29T18:30:00Z') / 1000;
+    const get = async (url) => {
+      if (url.includes('/points/')) return {properties: {forecastHourly: 'hourly', forecastGridData: 'grid'}};
+      if (url === 'hourly') throw new Error('404');
+      return {properties: {temperature: {uom: 'wmoUnit:degC', values: [
+        {validTime: '2026-11-29T17:00:00+00:00/PT1H', value: 5},
+        {validTime: '2026-11-29T18:00:00+00:00/PT2H', value: 9},
+      ]}}};
+    };
+    expect(await fetchTemperature(47.6, -122.4, get, now)).toMatchObject({temperatureFahrenheit: 48, highFahrenheit: null});
+  });
+});

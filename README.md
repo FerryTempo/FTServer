@@ -127,6 +127,13 @@ app's resource names (`src/environment/EnvironmentData.js` maps them to NOAA sta
 from last year to two ahead; each is built once, kept gzipped under `STATE_DIR/environment`, and this
 year's and next year's are built shortly after startup. The format is the app's former bundled files.
 
+## Temperature (the app)
+
+`/api/v1/route/:routeId/weather/:terminalAbbrev` gives a terminal's temperature (the current hour's NWS
+forecast, else the grid value covering now) with the day's high and low, from the terminal's coordinates in
+the route data. Each place is fetched from NWS at most every 10 minutes (`src/environment/Weather.js`).
+NWS covers the US only.
+
 ## Push notifications
 
 Sailing pings go to iOS through APNs (`APNS_*` variables) and to Android through Firebase Cloud Messaging.

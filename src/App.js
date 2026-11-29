@@ -76,6 +76,7 @@ import { activeAlertsByRoute, fetchAlerts } from './systems/GtfsRealtimeAlerts.j
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
+import { getTemperature } from './environment/Weather.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -866,6 +867,29 @@ app.get('/api/v1/route/:routeId', allowFerryTempoRouteCors, (request, response) 
     response.setHeader('Content-Type', 'text');
     response.writeHead(400);
     response.end(`Unknown route requested: ${routeId}`);
+  }
+});
+
+// A terminal's temperature for the app (NWS, cached per terminal; src/environment/Weather.js). The
+// terminal's coordinates come from the route data (the route's own, else any route serving it).
+app.get('/api/v1/route/:routeId/weather/:terminalAbbrev', async (request, response) => {
+  const routeId = String(request.params.routeId || '');
+  const terminalAbbrev = String(request.params.terminalAbbrev || '').toUpperCase();
+  const routes = latestSnapshot?.ferryTempoData || {};
+  const portsOf = (routeData) => Object.values(routeData?.portData || {});
+  const port = [...portsOf(routes[routeId]), ...Object.values(routes).flatMap(portsOf)].find((candidate) =>
+    String(candidate.TerminalAbbrev).toUpperCase() === terminalAbbrev &&
+    Number.isFinite(candidate.TerminalLatitude) && Number.isFinite(candidate.TerminalLongitude));
+  if (!port) {
+    response.status(404).type('text').send(`No location for terminal ${terminalAbbrev}`);
+    return;
+  }
+  try {
+    const reading = await getTemperature(port.TerminalLatitude, port.TerminalLongitude);
+    response.setHeader('Cache-Control', 'public, max-age=300');
+    response.json({routeId, terminalAbbrev: port.TerminalAbbrev, ...reading, serverVersion: appVersion});
+  } catch (error) {
+    response.status(503).type('text').send(`No temperature for ${terminalAbbrev}: ${error.message}`);
   }
 });
 

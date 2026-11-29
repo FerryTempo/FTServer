@@ -68,8 +68,10 @@ import {
   buildSystemData,
   buildSystemReferenceSchedule,
   updatePositions as updateSystemPositions,
+  updateFeedAlerts,
   updateSystemMessage,
 } from './systems/SystemVessels.js';
+import { activeAlertsByRoute, fetchAlerts } from './systems/GtfsRealtimeAlerts.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 
@@ -695,7 +697,7 @@ app.get('/debug/route/:routeId', (request, response) => {
   }
 
   const result = latestSnapshot;
-  if (result === undefined || result.ferryTempoData == null) {
+  if (!result?.ferryTempoData) {
     response.setHeader('Content-Type', 'text');
     response.writeHead(400);
     response.end(`No data available for debug route: ${routeId}`);
@@ -834,7 +836,7 @@ app.get('/api/v1/route/:routeId', allowFerryTempoRouteCors, (request, response) 
   const result = latestSnapshot;
 
   // there is a slight chance that a call from a client could come in before we make the first calls to WSDOT, protect from that.
-  if (result === undefined || result.ferryTempoData == null) {
+  if (!result?.ferryTempoData) {
     response.setHeader('Content-Type', 'text');
     response.writeHead(400);
     response.end(`No data available for route: ${routeId}`);
@@ -1363,6 +1365,17 @@ const fetchKCWTData = () => {
         kcwtFetchInFlight = false;
       });
 };
+// King County Metro's service alerts (GTFS-realtime), for the Water Taxi routes.
+const metroAlertsFetchInterval = 300000;
+const kcwtAlertRoutes = {'100336': 'kcwt-ws', '100337': 'kcwt-vi'};
+const fetchMetroAlerts = () => {
+  fetchAlerts()
+      .then((alerts) => updateFeedAlerts('kcwt', activeAlertsByRoute(alerts, kcwtAlertRoutes, getCurrentEpochSeconds())))
+      .catch((error) => logger.error(`Metro alerts are returning: ${error}`));
+};
+fetchMetroAlerts();
+setInterval(fetchMetroAlerts, metroAlertsFetchInterval);
+
 logger.info(`Fetching Water Taxi data every ${kcwtFetchInterval / 1000} seconds.`);
 fetchKCWTData();
 setInterval(fetchKCWTData, kcwtFetchInterval);

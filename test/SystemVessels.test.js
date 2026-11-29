@@ -217,3 +217,39 @@ describe('TimetableRefresh', () => {
     expect(refusal(current, {...current, feedVersion: 'next'})).toBeNull();
   });
 });
+
+describe('GtfsRealtimeAlerts', () => {
+  // Minimal protobuf encoding for a test FeedMessage.
+  const varint = (value) => {
+    const bytes = [];
+    do {
+      let byte = value % 128;
+      value = Math.floor(value / 128);
+      if (value) byte |= 0x80;
+      bytes.push(byte);
+    } while (value);
+    return Buffer.from(bytes);
+  };
+  const field = (number, value) => typeof value === 'number' ?
+    Buffer.concat([varint(number * 8), varint(value)]) :
+    Buffer.concat([varint((number * 8) + 2), varint(value.length), value]);
+  const text = (string) => field(1, Buffer.concat([field(1, Buffer.from(string)), field(2, Buffer.from('en'))]));
+
+  test('alerts naming a Water Taxi route reach that route while active', async () => {
+    const {decodeAlerts, activeAlertsByRoute} = await import('../src/systems/GtfsRealtimeAlerts.js');
+    const alert = Buffer.concat([
+      field(1, Buffer.concat([field(1, 1000), field(2, 2000)])),
+      field(5, field(2, Buffer.from('100337'))),
+      field(10, text('Vashon Water Taxi cancelled')),
+      field(11, text('The 5:30 PM sailing is cancelled.')),
+    ]);
+    const feed = Buffer.concat([field(1, Buffer.alloc(0)), field(2, Buffer.concat([field(1, Buffer.from('a1')), field(5, alert)]))]);
+    const alerts = decodeAlerts(feed);
+    expect(alerts).toEqual([{id: 'a1', routeIds: ['100337'], periods: [{start: 1000, end: 2000}],
+      title: 'Vashon Water Taxi cancelled', text: 'The 5:30 PM sailing is cancelled.'}]);
+    const routes = {'100336': 'kcwt-ws', '100337': 'kcwt-vi'};
+    expect(activeAlertsByRoute(alerts, routes, 1500)).toEqual({'kcwt-vi': [{title: 'Vashon Water Taxi cancelled',
+      text: 'The 5:30 PM sailing is cancelled.'}]});
+    expect(activeAlertsByRoute(alerts, routes, 2500)).toEqual({});
+  });
+});

@@ -56,6 +56,8 @@ const operatorInService = {};
 const vesselState = {};
 const takenSailings = {};
 const systemMessages = {};
+// Route alerts from a GTFS-realtime feed (Metro's, for the Water Taxi), by system: route ID -> alerts.
+const feedAlerts = {};
 
 function routeIdsOf(systemId) {
   return Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
@@ -355,23 +357,36 @@ export function buildSystemData(now) {
 }
 
 /**
- * Add each system's operator message to its routes' alerts (after processFerryData).
+ * A system's alerts from a GTFS-realtime feed.
+ * @param {string} systemId - System.
+ * @param {object} byRoute - Route ID -> [{title, text}] (GtfsRealtimeAlerts.activeAlertsByRoute).
+ */
+export function updateFeedAlerts(systemId, byRoute) {
+  feedAlerts[systemId] = byRoute;
+}
+
+/**
+ * Add each system's alerts to its routes (after processFerryData): the operator's message on every route,
+ * and feed alerts on the routes they name.
  * @param {object} ferryTempoData - Processed route data.
  */
 export function applySystemAlerts(ferryTempoData) {
-  for (const [systemId, message] of Object.entries(systemMessages)) {
-    if (!message?.text) continue;
+  for (const systemId of Object.keys(systemFleets)) {
     const routeIds = routeIdsOf(systemId);
     for (const routeId of routeIds) {
       const routeData = ferryTempoData[routeId];
       if (!routeData) continue;
-      routeData.RouteAlerts = [...(routeData.RouteAlerts || []), {
-        Title: message.title || message.text,
-        Text: message.text,
-        Source: 'OperatorMessage',
-        AffectedRouteIDs: routeIds,
-        RouteAlertFlag: true,
-      }];
+      const alerts = [];
+      const message = systemMessages[systemId];
+      if (message?.text) {
+        alerts.push({Title: message.title || message.text, Text: message.text, Source: 'OperatorMessage',
+          AffectedRouteIDs: routeIds, RouteAlertFlag: true});
+      }
+      for (const alert of feedAlerts[systemId]?.[routeId] || []) {
+        alerts.push({Title: alert.title, Text: alert.text, Source: 'ServiceAlert',
+          AffectedRouteIDs: [routeId], RouteAlertFlag: true});
+      }
+      routeData.RouteAlerts = [...(routeData.RouteAlerts || []), ...alerts];
     }
   }
 }
@@ -447,7 +462,7 @@ export function buildSystemReferenceSchedule(routeId, now) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages]) {
+  for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
     for (const key of Object.keys(store)) delete store[key];
   }
 }

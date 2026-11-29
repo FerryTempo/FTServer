@@ -23,3 +23,6 @@ data/notifications.sqlite-wal
 # Ignore the downloaded IP location database
 data/dbip-city-lite.mmdb
 data/dbip-city-lite.mmdb.tmp
+
+# Built tides and sky (src/environment), when STATE_DIR is unset
+data/environment/

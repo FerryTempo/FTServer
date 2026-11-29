@@ -75,6 +75,7 @@ import {
 import { activeAlertsByRoute, fetchAlerts } from './systems/GtfsRealtimeAlerts.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
+import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -868,6 +869,10 @@ app.get('/api/v1/route/:routeId', allowFerryTempoRouteCors, (request, response) 
   }
 });
 
+// Celestide's tides and sky by the app's resource names (src/environment).
+app.get('/api/v1/tides/:resource/:year', environmentHandler('tides', logger));
+app.get('/api/v1/sky/:resource/:year', environmentHandler('sky', logger));
+
 // Endpoint to provide sunrise and sunset times for a given city. For now it always returns Bainbridge times.
 app.get('/api/v1/sun-times/:city', (request, response) => {
   let city = validator.escape(request.params.city).toLowerCase();  // Escape HTML special characters
@@ -1339,6 +1344,9 @@ setInterval(fetchScheduleAlertDataForRoutes, scheduleAlertFetchInterval);
 logger.info(`Fetching terminal sailing space data every ${terminalSailingSpaceFetchInterval / 1000} seconds.`);
 fetchTerminalSailingSpaceDataForPorts();
 setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInterval);
+
+// Build this year's and next year's tides and sky shortly after startup, so requests find them ready.
+setTimeout(() => prewarmEnvironment(logger), 3 * 60 * 1000);
 
 // Other systems' timetables: refreshed weekly from their GTFS feeds (src/systems/TimetableRefresh.js).
 startTimetableRefresh(logger);

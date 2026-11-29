@@ -119,6 +119,14 @@ Routes `kcwt-ws`, `kcwt-vi` and `sif` come from `src/systems`, not WSDOT, and ar
 - Sailing days still turn at 3:00 Pacific for every route (the logs share one day): Staten Island's day
   resets at 6:00 Eastern.
 
+## Tides and sky (the app's Celestide)
+
+`/api/v1/tides/:resource/:year` and `/api/v1/sky/:resource/:year` serve a year of tides (6-minute
+heights from NOAA, high/lows interpolated for subordinate stations) and sky (sun and moon, computed), by the
+app's resource names (`src/environment/EnvironmentData.js` maps them to NOAA stations and places). Years
+from last year to two ahead; each is built once, kept gzipped under `STATE_DIR/environment`, and this
+year's and next year's are built shortly after startup. The format is the app's former bundled files.
+
 ## Push notifications
 
 Sailing pings go to iOS through APNs (`APNS_*` variables) and to Android through Firebase Cloud Messaging.

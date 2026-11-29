@@ -154,6 +154,7 @@ describe('SystemVessels', () => {
 
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
+    expect(buildSystemData(at('07:25')).vessels).toHaveLength(1);
     expect(buildSystemData(at('08:00')).vessels).toHaveLength(0);
     updatePositions('sif', [position(OLLIS, {lat: 40.6, lon: -74.2}, at('08:00'))]);
     expect(buildSystemData(at('08:00')).vessels).toHaveLength(0);
@@ -251,5 +252,19 @@ describe('GtfsRealtimeAlerts', () => {
     expect(activeAlertsByRoute(alerts, routes, 1500)).toEqual({'kcwt-vi': [{title: 'Vashon Water Taxi cancelled',
       text: 'The 5:30 PM sailing is cancelled.'}]});
     expect(activeAlertsByRoute(alerts, routes, 2500)).toEqual({});
+  });
+});
+
+describe('dead reckoning', () => {
+  test('a boat underway moves along the route between reports, stopping short of the far dock', async () => {
+    const {deadReckoned} = await import('../src/systems/SystemVessels.js');
+    const report = {lat: 40.645466, lon: -74.069527, speed: 15, time: 1000};
+    expect(deadReckoned('sif', 'STG', report, 1010)).toEqual([report.lat, report.lon]);
+    const fiveMinutes = deadReckoned('sif', 'STG', report, 1300);
+    // 15 knots for 5 minutes is about 2.3 km towards Whitehall (north-east).
+    expect(fiveMinutes[0]).toBeGreaterThan(report.lat + 0.012);
+    expect(fiveMinutes[1]).toBeGreaterThan(report.lon);
+    const anHour = deadReckoned('sif', 'STG', report, 4600);
+    expect(anHour[0]).toBeLessThan(40.70136);
   });
 });

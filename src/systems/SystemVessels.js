@@ -29,7 +29,8 @@ const DOCK_SPEED_KNOTS = 2;
 // Docked boats stay docked until they're clearly away (positions jitter at the dock).
 const UNDOCK_RADIUS_KM = 0.4;
 // Positions older than this, or this far from the route, mean the boat isn't running (a yard, a drydock).
-const STALE_SECONDS = 15 * 60;
+// AIS reports in New York harbour can be many minutes apart, so this is longer than a crossing.
+const STALE_SECONDS = 30 * 60;
 const OFF_ROUTE_KM = 1.5;
 // A boat that has crossed within this long is running; otherwise it's a spare.
 const ACTIVE_SECONDS = 2 * 60 * 60;
@@ -47,6 +48,10 @@ const REDOCK_SECONDS = 5 * 60;
 const REDOCK_RADIUS_KM = 0.15;
 // Boats leave up to this long before a sailing's time and are still on it.
 const EARLY_LEAVE_SECONDS = 3 * 60;
+// Dead reckoning for boats underway between reports: from this old, and no further than this share of
+// the route (only a report docks a boat).
+const DEAD_RECKONING_MIN_SECONDS = 20;
+const DEAD_RECKONING_LIMIT = 0.95;
 // How much newer than an AIS position a feed position must be to replace it.
 const FEED_GRACE_SECONDS = 90;
 
@@ -326,6 +331,8 @@ export function buildSystemData(now) {
       const departing = systemTerminals[state.terminal];
       const arriving = systemTerminals[otherTerminal(routeId, state.terminal)];
       const scheduled = state.docked ? state.claim : state.sailing;
+      const [latitude, longitude] = state.docked ? [position.lat, position.lon] :
+        deadReckoned(routeId, state.terminal, position, now);
       vessels.push({
         VesselID: boat.vesselId,
         VesselName: boat.name,
@@ -336,8 +343,8 @@ export function buildSystemData(now) {
         ArrivingTerminalID: arriving.TerminalID,
         ArrivingTerminalName: arriving.TerminalName,
         ArrivingTerminalAbbrev: arriving.TerminalAbbrev,
-        Latitude: position.lat,
-        Longitude: position.lon,
+        Latitude: latitude,
+        Longitude: longitude,
         Speed: position.speed ?? 0,
         Heading: position.heading ?? 0,
         InService: true,
@@ -354,6 +361,56 @@ export function buildSystemData(now) {
     }
   }
   return {vessels, schedules};
+}
+
+/**
+ * Where a boat underway is now, from its last report: moved along the route at its reported speed for the
+ * time since (AIS reports in New York harbour can be minutes apart). It stops short of the far dock
+ * (DEAD_RECKONING_LIMIT of the route), so only a real report docks it.
+ * @param {string} routeId - Route.
+ * @param {string} fromTerminal - The terminal it left.
+ * @param {object} position - Its last report.
+ * @param {number} now - Epoch seconds.
+ * @return {Array<number>} [lat, lon].
+ */
+export function deadReckoned(routeId, fromTerminal, position, now) {
+  const elapsed = now - position.time;
+  const knots = position.speed ?? 0;
+  const pathPoints = systemRoutes[routeId].terminals[0] === fromTerminal ?
+    systemRoutes[routeId].path : [...systemRoutes[routeId].path].reverse();
+  if (elapsed < DEAD_RECKONING_MIN_SECONDS || knots <= DOCK_SPEED_KNOTS || pathPoints.length < 2) {
+    return [position.lat, position.lon];
+  }
+  const legs = pathPoints.slice(1).map((point, index) => distanceKm(pathPoints[index], point));
+  const total = legs.reduce((sum, leg) => sum + leg, 0);
+  // Where the report lies along the path (nearest point), in km from the start.
+  let along = 0;
+  let best = Infinity;
+  let start = 0;
+  for (let index = 0; index < legs.length; index++) {
+    const [a, b] = [pathPoints[index], pathPoints[index + 1]];
+    for (let step = 0; step <= 20; step++) {
+      const t = step / 20;
+      const km = distanceKm([position.lat, position.lon], [a[0] + ((b[0] - a[0]) * t), a[1] + ((b[1] - a[1]) * t)]);
+      if (km < best) {
+        best = km;
+        along = start + (legs[index] * t);
+      }
+    }
+    start += legs[index];
+  }
+  const target = Math.min(along + (knots * 1.852 * elapsed / 3600), total * DEAD_RECKONING_LIMIT);
+  if (target <= along) return [position.lat, position.lon];
+  let remaining = target;
+  for (let index = 0; index < legs.length; index++) {
+    if (remaining <= legs[index] || index === legs.length - 1) {
+      const t = legs[index] ? Math.min(remaining / legs[index], 1) : 0;
+      const [a, b] = [pathPoints[index], pathPoints[index + 1]];
+      return [a[0] + ((b[0] - a[0]) * t), a[1] + ((b[1] - a[1]) * t)];
+    }
+    remaining -= legs[index];
+  }
+  return [position.lat, position.lon];
 }
 
 /**

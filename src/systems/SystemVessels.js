@@ -277,13 +277,14 @@ export function buildSystemData(now) {
         const key = takenKey(routeId, state.terminal, sailingDay);
         const open = today[routeId].filter((candidate) => candidate.from === state.terminal &&
           !takenSailings[key]?.has(candidate.departure));
+        // A sailing already due wins over a later claim (it left now, so it's on the one due).
         const due = open.filter((candidate) => candidate.departure <= position.time + EARLY_LEAVE_SECONDS &&
-          candidate.departure >= position.time - LATE_SECONDS).pop()?.departure ??
-          open.find((candidate) => candidate.departure > position.time &&
-            candidate.departure <= position.time + SAILING_EARLY_SECONDS)?.departure ?? null;
-        const near = (sailing) => sailing && position.time >= sailing - SAILING_EARLY_SECONDS &&
-          position.time <= sailing + SAILING_LATE_SECONDS;
-        state.sailing = near(state.claim) ? state.claim : due;
+          candidate.departure >= position.time - LATE_SECONDS).pop()?.departure ?? null;
+        const next = open.find((candidate) => candidate.departure > position.time &&
+          candidate.departure <= position.time + SAILING_EARLY_SECONDS)?.departure ?? null;
+        const claimIsDue = state.claim && state.claim <= position.time + EARLY_LEAVE_SECONDS &&
+          position.time <= state.claim + SAILING_LATE_SECONDS;
+        state.sailing = (claimIsDue ? state.claim : due) ?? next;
         state.claim = null;
         if (state.sailing) {
           const key = takenKey(routeId, state.terminal, sailingDayOf(state.sailing, timetable.timeZone));

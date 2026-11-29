@@ -125,6 +125,20 @@ describe('SystemVessels', () => {
     expect(localTime(boatRecord(data, 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('13:30');
   });
 
+  test('a boat leaving with a sailing due is on it, not on the later one it was given', () => {
+    const MARCHI = 366952870;
+    // Ollis (arrived first) holds the 1:00; Marchi, docked 12:52, is given the 1:30. Marchi leaves 1:02.
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('12:30'), 15, 225), position(MARCHI, MID_HARBOUR, at('12:40'), 15, 225)]);
+    buildSystemData(at('12:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('12:45')), position(MARCHI, ST_GEORGE, at('12:52'))]);
+    const docked = buildSystemData(at('12:53'));
+    expect(localTime(boatRecord(docked, 'Sen. John J. Marchi').ScheduledDeparture)).toBe('13:30');
+    updatePositions('sif', [position(MARCHI, MID_HARBOUR, at('13:02'), 15, 45), position(OLLIS, ST_GEORGE, at('13:02'))]);
+    const data = buildSystemData(at('13:02'));
+    expect(localTime(boatRecord(data, 'Sen. John J. Marchi').ScheduledDeparture)).toBe('13:00');
+    expect(localTime(boatRecord(data, 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('13:30');
+  });
+
   test('a boat that has just left doesn\'t dock again on a stale position', () => {
     updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('07:40'), 15, 225)]);
     buildSystemData(at('07:40'));

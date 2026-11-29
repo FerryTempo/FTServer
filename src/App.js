@@ -64,8 +64,6 @@ import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './Updat
 import GeoLocator from './GeoLocator.js';
 import { isWsfRoute } from '../data/systems/SystemRoutes.js';
 import {
-  applySystemAlerts,
-  buildSystemData,
   buildSystemReferenceSchedule,
   getSystemDebug,
   updatePositions as updateSystemPositions,
@@ -74,6 +72,7 @@ import {
 } from './systems/SystemVessels.js';
 import { activeAlertsByRoute, fetchAlerts } from './systems/GtfsRealtimeAlerts.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
+import { mergeSystemPass } from './systems/SystemPass.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
@@ -1312,18 +1311,18 @@ const fetchAndProcessData = () => {
       .then((vesselData) => {
         gen1Progress.update(vesselData); // Share the existing WSDOT feed.
         updateSailingAnomalies(vesselData);
-        // Other systems' boats and schedules, in WSDOT's shape (src/systems), processed with WSF's.
-        const systemData = buildSystemData(getCurrentEpochSeconds());
-        const allVesselData = [...vesselData, ...systemData.vessels];
         const ferryTempoData = FerryTempo.processFerryData(
-            allVesselData,
-            {...(latestScheduleData || {}), ...systemData.schedules},
+            vesselData,
+            latestScheduleData,
             latestScheduleAlertData,
             latestTerminalBulletinData,
             latestTerminalSailingSpaceData,
             latestTerminalLocationData,
         );
-        applySystemAlerts(ferryTempoData);
+        // Other systems (src/systems) in their own pass: a failure there leaves WSF's update untouched.
+        const systemVessels = mergeSystemPass(ferryTempoData, latestSnapshot?.ferryTempoData,
+            getCurrentEpochSeconds(), FerryTempo.processFerryData, logger);
+        const allVesselData = [...vesselData, ...systemVessels];
         notificationEvaluator.process(ferryTempoData)
             .catch((error) => logger.error(`Notification evaluation failed: ${error.message}`));
         liveActivityEvaluator.process(ferryTempoData)

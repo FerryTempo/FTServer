@@ -282,3 +282,30 @@ describe('dead reckoning', () => {
     expect(anHour[0]).toBeLessThan(40.70136);
   });
 });
+
+describe('SystemPass', () => {
+  const logger = {info: () => {}, error: () => {}};
+
+  test('the systems\' routes are merged in from their own pass', async () => {
+    const {mergeSystemPass} = await import('../src/systems/SystemPass.js');
+    const wsf = {'sea-bi': {boatData: {boat1: {}}}, 'sif': {boatData: {}}};
+    const process = () => ({'sea-bi': {boatData: {}}, 'sif': {boatData: {boat2: {}}}, 'kcwt-ws': {boatData: {}}, 'kcwt-vi': {boatData: {}}});
+    mergeSystemPass(wsf, null, 1796000000, process, logger);
+    expect(wsf['sea-bi']).toEqual({boatData: {boat1: {}}});
+    expect(wsf['sif'].boatData).toEqual({boat2: {}});
+  });
+
+  test('a failure leaves WSF\'s update and keeps the systems\' last data', async () => {
+    const {mergeSystemPass} = await import('../src/systems/SystemPass.js');
+    const errors = [];
+    const wsf = {'sea-bi': {boatData: {boat1: {}}}, 'sif': {boatData: {}}};
+    const previous = {'sif': {boatData: {boat5: {}}}};
+    const vessels = mergeSystemPass(wsf, previous, 1796000000, () => {
+      throw new Error('boom');
+    }, {info: () => {}, error: (message) => errors.push(message)});
+    expect(vessels).toEqual([]);
+    expect(wsf['sea-bi']).toEqual({boatData: {boat1: {}}});
+    expect(wsf['sif']).toEqual({boatData: {boat5: {}}});
+    expect(errors).toHaveLength(1);
+  });
+});

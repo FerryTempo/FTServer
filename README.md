@@ -111,7 +111,8 @@ Routes `kcwt-ws`, `kcwt-vi` and `sif` come from `src/systems`, not WSDOT, and ar
 - **Sailings:** neither system says which boat makes which sailing, so `SystemVessels.js` decides it:
   a boat at a terminal is on the next sailing no other boat can make sooner, and keeps it until it leaves.
   Spares laid up at a terminal are off duty until a sailing needs them.
-- The results are WSDOT-shaped vessel records and schedules, processed with WSF's by `FerryTempo.js`, so
+- The results are WSDOT-shaped vessel records and schedules, processed by `FerryTempo.js` in their own pass
+  after WSF's (`SystemPass.js`: a failure there leaves WSF's update untouched and keeps the systems' last data), so
   delays, sailing logs, ETAs, pings and Live Activities work the same. WSF-only code (WSDOT requests, the WSF
   AIS route assignment) skips these routes (`isWsfRoute`).
 - **Alerts:** the Water Taxi's operator message (when not routine) is a route alert. Staten Island publishes

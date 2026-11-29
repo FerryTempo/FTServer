@@ -1,3 +1,6 @@
+import {systemRouteFTData} from './systems/SystemRoutes.js';
+
+// WSF routes; other systems' routes (src/systems) follow, marked with `system`.
 export default {
   'pt-cou': {
     'boatData': {},
@@ -386,4 +389,5 @@ export default {
     },
     'RouteAlerts': [],
   },
+  ...systemRouteFTData,
 };

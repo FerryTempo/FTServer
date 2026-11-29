@@ -1,3 +1,5 @@
+import {systemRoutePositionData} from './systems/SystemRoutes.js';
+
 export default {
   'pt-cou': [
     [48.111141, -122.759068],
@@ -198,4 +200,5 @@ export default {
     [47.522900, -122.415000],
     [47.523200, -122.396700],
   ],
+  ...systemRoutePositionData,
 };

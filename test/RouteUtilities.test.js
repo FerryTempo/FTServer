@@ -11,9 +11,14 @@ import {
 import boatData from '../data/BoatData';
 import routePositionData from '../data/RoutePositionData';
 import routeFTData from '../data/RouteFTData';
+import { isWsfRoute } from '../data/systems/SystemRoutes';
+
+// The WSF AIS worker covers WSF's routes only.
+const wsfRoutePositionData = Object.fromEntries(
+    Object.entries(routePositionData).filter(([routeAbbreviation]) => isWsfRoute(routeAbbreviation)));
 
 function getExpectedBoundingBoxes() {
-    return Object.values(routePositionData).map((route) => {
+    return Object.values(wsfRoutePositionData).map((route) => {
         const lats = route.map((point) => point[0]);
         const lons = route.map((point) => point[1]);
         return [
@@ -49,7 +54,7 @@ describe('getBoatMMSIList function', () => {
 
 describe('initializeRouteAssignements function', () => {
     test('should return an empty structure of route assignments', () => {
-        const routes = Object.fromEntries(Object.keys(routePositionData).map((routeAbbreviation) => {
+        const routes = Object.fromEntries(Object.keys(wsfRoutePositionData).map((routeAbbreviation) => {
             return [
                 routeAbbreviation,
                 getEmptyAssignment(routeFTData[routeAbbreviation]?.maxBoatSlots || 2),

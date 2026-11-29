@@ -259,6 +259,9 @@ describe('Route endpoint helpers', () => {
       'sea-br',
       'triangle',
       'pd-tal',
+      'kcwt-ws',
+      'kcwt-vi',
+      'sif',
     ]);
     expect(triangle.legs.map((leg) => leg.routeId)).toEqual(['f-s', 'f-v', 's-v']);
     expect(triangle.legs[1].dataHref).toEqual('/debug/route/f-v');

@@ -4,6 +4,43 @@ import Logger from './Logger.js';
 import { parentPort } from 'worker_threads';
 import WebSocket from 'ws'; // Using ES module syntax
 import { getBoundingBoxes, getBoatMMSIList, handleShipProgress, getFTData, updateAISData } from './RouteUtilities.js';
+import { systemFleets } from '../data/systems/SystemFleets.js';
+import { systemRoutes } from '../data/systems/SystemRoutes.js';
+
+// Boats of other systems (src/systems): their positions go to the main thread as they come, not through
+// the WSF route assignment.
+const systemByMMSI = new Map(Object.entries(systemFleets)
+    .flatMap(([systemId, fleet]) => fleet.map((boat) => [String(boat.mmsi), systemId])));
+
+/** A box around each other-system route, as getBoundingBoxes makes for WSF's. */
+function getSystemBoundingBoxes() {
+    return Object.values(systemRoutes).map((route) => {
+        const lats = route.path.map((point) => point[0]);
+        const lons = route.path.map((point) => point[1]);
+        return [[Math.min(...lats) - 0.01, Math.min(...lons) - 0.01], [Math.max(...lats) + 0.01, Math.max(...lons) + 0.01]];
+    });
+}
+
+/** Forward an other-system boat's position report. True when the message was one. */
+function handleSystemPosition(aisMessage) {
+    const mmsi = String(aisMessage?.MetaData?.MMSI ?? '');
+    const systemId = systemByMMSI.get(mmsi);
+    const report = aisMessage?.Message?.PositionReport;
+    if (!systemId) return false;
+    if (!report) return true;
+    // AIS: TrueHeading 511 means not available; use the course over ground instead.
+    const heading = report.TrueHeading !== undefined && report.TrueHeading !== 511 ? report.TrueHeading : report.Cog;
+    const time = Date.parse(String(aisMessage.MetaData.time_utc || '').replace(' +0000 UTC', 'Z').replace(' ', 'T'));
+    parentPort.postMessage({ type: "systemPosition", systemId, data: {
+        mmsi,
+        lat: report.Latitude,
+        lon: report.Longitude,
+        speed: report.Sog,
+        heading,
+        time: Number.isFinite(time) ? Math.floor(time / 1000) : Math.floor(Date.now() / 1000),
+    }});
+    return true;
+}
 
 const ASI_URL = "wss://stream.aisstream.io/v0/stream"; // WebSocket endpoint for AIS Stream
 let aisSocket = null;
@@ -132,8 +169,8 @@ function subscribe(apiKey) {
     }
     let subscriptionMessage = {
         Apikey: apiKey,
-        BoundingBoxes: getBoundingBoxes(),
-        FiltersShipMMSI: getBoatMMSIList(),
+        BoundingBoxes: [...getBoundingBoxes(), ...getSystemBoundingBoxes()],
+        FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys()],
         FilterMessageTypes: ["PositionReport"]
     };
     //logger.debug("Sending subscription message: " + JSON.stringify(subscriptionMessage));
@@ -147,6 +184,9 @@ function aisMessageHandler(message) {
     latestActivityTime = new Date(); // Note that the connection is alive
     try {
         const aisMessage = JSON.parse(message);
+        if (handleSystemPosition(aisMessage)) {
+            return;
+        }
         handleShipProgress(aisMessage);
     } catch (error) {
         logger.error('Failed to parse AIS message or handle ship progress:', error);

@@ -4,6 +4,7 @@ import Logger from './Logger.js';
 import { getProgress } from './Utils.js';
 import routeFTData from '../data/RouteFTData.js';
 import { getCurrentEpochSeconds } from './Utils.js';
+import { isWsfRoute } from '../data/systems/SystemRoutes.js';
 
 const logger = new Logger();
 
@@ -226,6 +227,7 @@ export function estimateRoute(shipPosition) {
     let closestDistance = 1.0e9;
 
     for (const routeAbbreviation in routePositionData) {
+        if (!isWsfRoute(routeAbbreviation)) continue;
         let [segmentIdx, fraction, distance] = closestToRoute(routeAbbreviation,
                                                               shipPosition[0],
                                                               shipPosition[1]);
@@ -387,6 +389,7 @@ export function initializeRouteAssignements() {
     let routeAssignments = {};
     logger.debug('Initializing route assignments');
     for (const routeAbbreviation in routePositionData) {
+        if (!isWsfRoute(routeAbbreviation)) continue;
         const positions = [];
         for (let posIdx = 0; posIdx < getRouteBoatSlotCount(routeAbbreviation); posIdx++) {
             positions.push({
@@ -526,6 +529,7 @@ export function getBoundingBoxes() {
     const boxArray = [];
 
     for (const routeAbbreviation in routePositionData) {
+        if (!isWsfRoute(routeAbbreviation)) continue;
         // Find the min and max values of latitude and longitude
         // for this route
         let minLat =   90;
@@ -575,7 +579,8 @@ export function getBoatMMSIList() {
  */
 export function getFTData() {
     // Create a fresh ferryTempoData object to fill
-    const updatedFerryTempoData = JSON.parse(JSON.stringify(routeFTData));
+    const updatedFerryTempoData = JSON.parse(JSON.stringify(Object.fromEntries(
+        Object.entries(routeFTData).filter(([route]) => isWsfRoute(route)))));
     for (const route in updatedFerryTempoData) {
         const positions = routeAssignments[route];
         for (let i = 0; i < positions.length; i++) {

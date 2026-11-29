@@ -8,6 +8,7 @@
  */
 import fetch from 'node-fetch';
 import routeFTData from '../data/RouteFTData.js';
+import {isWsfRoute} from '../data/systems/SystemRoutes.js';
 
 // A hung WSDOT request must not stay open forever (the vessel feed is polled every 5 s).
 const WSDOT_TIMEOUT_MS = 15000;
@@ -26,7 +27,8 @@ export const fetchVesselData = async function() {
 };
 
 export const fetchScheduleData = async function(tripDate) {
-  const routeScheduleRequests = Object.entries(routeFTData).map(([routeAbbreviation, routeData]) => {
+  const wsfRoutes = Object.entries(routeFTData).filter(([routeAbbreviation]) => isWsfRoute(routeAbbreviation));
+  const routeScheduleRequests = wsfRoutes.map(([routeAbbreviation, routeData]) => {
     const routeId = routeData.routeID;
     const scheduleUrl = `https://www.wsdot.wa.gov/ferries/api/schedule/rest/schedule/${tripDate}/${routeId}?apiaccesscode=${process.env.WSDOT_API_KEY}`;
 

@@ -1,0 +1,164 @@
+import {gtfsInstant, localParts, sailingDayOf, sailingsOnDay} from '../src/systems/SystemTimetable.js';
+import {
+  applySystemAlerts,
+  buildSystemData,
+  buildSystemReferenceSchedule,
+  resetSystemState,
+  systemTimetables,
+  updatePositions,
+  updateSystemMessage,
+} from '../src/systems/SystemVessels.js';
+import {parseKCWTFeed} from '../src/systems/KCWTFeed.js';
+import {getEpochSecondsFromWSDOT} from '../src/Utils.js';
+import {isWsfRoute} from '../data/systems/SystemRoutes.js';
+
+const NY = 'America/New_York';
+const OLLIS = 368143050;
+const SANDY_GROUND = 368143060;
+const ST_GEORGE = {lat: 40.644169, lon: -74.072201};
+const WHITEHALL = {lat: 40.70136, lon: -74.012666};
+const MID_HARBOUR = {lat: 40.68565, lon: -74.032486};
+
+// Wednesday 2 December 2026, a weekday, at a local (New York) time.
+const at = (hhmm) => {
+  const [hours, minutes] = hhmm.split(':').map(Number);
+  return gtfsInstant('2026-12-02', (hours * 3600) + (minutes * 60), NY);
+};
+const position = (mmsi, place, time, speed = 0, heading = 0) => ({mmsi, ...place, time, speed, heading});
+const boatRecord = (data, name) => data.vessels.find((vessel) => vessel.VesselName === name);
+const localTime = (wsdot) => {
+  const seconds = localParts(getEpochSecondsFromWSDOT(wsdot), NY).seconds;
+  return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`;
+};
+
+describe('SystemTimetable', () => {
+  test('a Staten Island weekday runs 117 sailings from 3:00 to 2:30 the next night', () => {
+    const sailings = sailingsOnDay(systemTimetables.sif, 'sif', '2026-12-02');
+    expect(sailings).toHaveLength(117);
+    expect(sailings[0]).toMatchObject({from: 'STG', to: 'WHT', departure: at('03:00'), arrival: at('03:25')});
+    expect(localParts(sailings[sailings.length - 1].departure, NY)).toMatchObject({date: '2026-12-03', seconds: 9000});
+  });
+
+  test('sailing days turn at 3:00 local', () => {
+    expect(sailingDayOf(at('02:59'), NY)).toBe('2026-12-01');
+    expect(sailingDayOf(at('03:00'), NY)).toBe('2026-12-02');
+  });
+
+  test('times keep their clock meaning across daylight saving', () => {
+    // 14 March 2027: clocks go forward at 2:00.
+    const sailings = sailingsOnDay(systemTimetables.sif, 'sif', '2027-03-14');
+    expect(localParts(sailings[0].departure, NY).seconds).toBe(3 * 3600);
+  });
+
+  test('the Vashon Water Taxi runs weekdays only', () => {
+    expect(sailingsOnDay(systemTimetables.kcwt, 'kcwt-vi', '2026-12-03').length).toBeGreaterThan(0);
+    expect(sailingsOnDay(systemTimetables.kcwt, 'kcwt-vi', '2026-12-05')).toHaveLength(0);
+  });
+});
+
+describe('SystemVessels', () => {
+  beforeEach(() => resetSystemState());
+
+  test('system routes are kept out of WSF-only code', () => {
+    expect(isWsfRoute('sea-bi')).toBe(true);
+    expect(isWsfRoute('sif')).toBe(false);
+  });
+
+  test('a running boat at the dock is on the next sailing; a spare is off duty', () => {
+    // Ollis crosses in and docks at St. George at 7:52; Sandy Ground has sat there all morning.
+    updatePositions('sif', [position(SANDY_GROUND, ST_GEORGE, at('06:00'))]);
+    buildSystemData(at('06:00'));
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('07:40'), 15, 225)]);
+    buildSystemData(at('07:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:52')), position(SANDY_GROUND, ST_GEORGE, at('07:52'))]);
+    const data = buildSystemData(at('07:53'));
+
+    const ollis = boatRecord(data, 'SSG Michael H. Ollis');
+    expect(ollis).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'STG', ArrivingTerminalAbbrev: 'WHT',
+      OpRouteAbbrev: ['sif'], VesselPositionNum: 1, VesselWatchShutFlag: '0'});
+    // Not the 7:45 that left before it docked: the 8:00.
+    expect(localTime(ollis.ScheduledDeparture)).toBe('08:00');
+    expect(boatRecord(data, 'Sandy Ground')).toMatchObject({ScheduledDeparture: null, VesselWatchShutFlag: '1'});
+  });
+
+  test('a boat stays on its sailing across the harbour and takes the next one at the far end', () => {
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('07:40'), 15, 225)]);
+    buildSystemData(at('07:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:52'))]);
+    buildSystemData(at('07:53'));
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('08:12'), 16, 45)]);
+    const underway = boatRecord(buildSystemData(at('08:12')), 'SSG Michael H. Ollis');
+    expect(underway).toMatchObject({AtDock: false, DepartingTerminalAbbrev: 'STG', ArrivingTerminalAbbrev: 'WHT'});
+    expect(localTime(underway.ScheduledDeparture)).toBe('08:00');
+    expect(localTime(underway.LeftDock)).toBe('08:12');
+
+    updatePositions('sif', [position(OLLIS, WHITEHALL, at('08:27'))]);
+    const docked = boatRecord(buildSystemData(at('08:28')), 'SSG Michael H. Ollis');
+    expect(docked).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'WHT', ArrivingTerminalAbbrev: 'STG'});
+    // Docked at 8:27: the 8:30 back (Staten Island turns around in about 5 minutes).
+    expect(localTime(docked.ScheduledDeparture)).toBe('08:30');
+  });
+
+  test('a late boat keeps its sailing until it leaves', () => {
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('07:40'), 15, 225)]);
+    buildSystemData(at('07:40'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:52'))]);
+    buildSystemData(at('07:53'));
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('08:10'))]);
+    expect(localTime(boatRecord(buildSystemData(at('08:10')), 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('08:00');
+  });
+
+  test('stale or far-off boats are left out', () => {
+    updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
+    expect(buildSystemData(at('08:00')).vessels).toHaveLength(0);
+    updatePositions('sif', [position(OLLIS, {lat: 40.6, lon: -74.2}, at('08:00'))]);
+    expect(buildSystemData(at('08:00')).vessels).toHaveLength(0);
+  });
+
+  test('schedules come in WSDOT shape for the sailing day', () => {
+    const {schedules} = buildSystemData(at('12:00'));
+    const fromStGeorge = schedules.sif.TerminalCombos.find((combo) => combo.DepartingTerminalID === 9101);
+    expect(fromStGeorge.ArrivingTerminalID).toBe(9102);
+    expect(fromStGeorge.Times).toHaveLength(58);
+    expect(getEpochSecondsFromWSDOT(fromStGeorge.Times[0].DepartingTime)).toBe(at('03:00'));
+  });
+
+  test('the reference schedule has weekday and weekend groups per direction', () => {
+    const schedule = buildSystemReferenceSchedule('sif', at('12:00'));
+    expect(schedule.SailingGroups.map((group) => [group.SailingDescription, group.DayOpDescription])).toEqual([
+      ['Leave St. George', 'Weekdays'],
+      ['Leave St. George', 'Saturday, Sunday & Holidays'],
+      ['Leave Whitehall', 'Weekdays'],
+      ['Leave Whitehall', 'Saturday, Sunday & Holidays'],
+    ]);
+    expect(schedule.SailingGroups[0].Journs[0].TerminalTimes[0].TimeDisplay).toBe('03:00');
+    expect(buildSystemReferenceSchedule('sea-bi', at('12:00'))).toBeNull();
+  });
+
+  test('the Water Taxi message becomes a route alert unless routine', () => {
+    const feed = {
+      timestamp: '12/2/2026 9:24:34 AM',
+      custmsgtitle: 'Water Taxi Alert',
+      custmsgtxt: 'All vessels on time departures',
+      vessellist: [
+        {system: 'KCM', mmsi: 338224000, lat: 47.6, lon: -122.34, speed: 0.1, head: 60,
+          datetime: '12/2   09:24', inservice: 'True', route: 'WS-SEA'},
+        {system: 'WSF', mmsi: 366749710, lat: 47.6, lon: -122.34, speed: 0, head: 0,
+          datetime: '12/2   09:24', inservice: 'True', route: 'SEA-BI'},
+      ],
+    };
+    const routine = parseKCWTFeed(feed);
+    expect(routine.message).toBeNull();
+    expect(routine.positions).toHaveLength(1);
+    expect(routine.positions[0]).toMatchObject({mmsi: 338224000, routeHint: 'kcwt-ws', inService: true,
+      time: gtfsInstant('2026-12-02', (9 * 3600) + (24 * 60), 'America/Los_Angeles')});
+
+    const {message} = parseKCWTFeed({...feed, custmsgtxt: 'Vashon sailings delayed 20 minutes'});
+    updateSystemMessage('kcwt', message);
+    const ferryTempoData = {'kcwt-ws': {RouteAlerts: []}, 'kcwt-vi': {RouteAlerts: []}};
+    applySystemAlerts(ferryTempoData);
+    expect(ferryTempoData['kcwt-vi'].RouteAlerts).toEqual([expect.objectContaining({
+      Title: 'Water Taxi Alert', Text: 'Vashon sailings delayed 20 minutes', AffectedRouteIDs: ['kcwt-ws', 'kcwt-vi'],
+    })]);
+  });
+});

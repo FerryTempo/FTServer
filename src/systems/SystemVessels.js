@@ -1,0 +1,422 @@
+/**
+ * Ferry systems WSDOT doesn't serve (King County Water Taxi, Staten Island Ferry): their boats' live
+ * positions and published timetables, turned into WSDOT-shaped vessel records and daily schedules so
+ * FerryTempo.processFerryData treats them as it does WSF's (delays, logs, ETAs, pings, Live Activities).
+ *
+ * Neither system publishes which boat makes which sailing, so this decides it as WSF's feed would:
+ * a boat at a terminal is on the next sailing from it that no other boat there or arriving sooner can make;
+ * once it leaves, it's on that sailing until it docks. Spare boats laid up at a terminal take a sailing
+ * only when no running boat can, and are off duty meanwhile.
+ */
+import fs from 'fs';
+import path from 'path';
+import {fileURLToPath} from 'url';
+import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
+import {systemFleets} from '../../data/systems/SystemFleets.js';
+import {addDays, localParts, sailingDayOf, sailingsOnDay, timetableCovers} from './SystemTimetable.js';
+
+const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
+
+/** Timetables by system, from data/systems/<system>-timetable.json. */
+export const systemTimetables = Object.fromEntries(Object.keys(systemFleets).map((systemId) => [
+  systemId,
+  JSON.parse(fs.readFileSync(path.join(dataDir, `${systemId}-timetable.json`), 'utf8')),
+]));
+
+// A boat this close to a terminal, and this slow, is docked there.
+const DOCK_RADIUS_KM = 0.3;
+const DOCK_SPEED_KNOTS = 2;
+// Docked boats stay docked until they're clearly away (positions jitter at the dock).
+const UNDOCK_RADIUS_KM = 0.4;
+// Positions older than this, or this far from the route, mean the boat isn't running (a yard, a drydock).
+const STALE_SECONDS = 15 * 60;
+const OFF_ROUTE_KM = 1.5;
+// A boat that has crossed within this long is running; otherwise it's a spare.
+const ACTIVE_SECONDS = 2 * 60 * 60;
+// The least time at the dock between sailings.
+const TURNAROUND_SECONDS = 4 * 60;
+// A docked boat is still on a sailing this long past its departure time (running late).
+const LATE_SECONDS = 45 * 60;
+// A spare takes a sailing only when no running boat can leave within this of its time.
+const SPARE_SECONDS = 10 * 60;
+// A departure this far from its sailing's time isn't that sailing (an empty move).
+const SAILING_EARLY_SECONDS = 30 * 60;
+const SAILING_LATE_SECONDS = 3 * 60 * 60;
+
+const latestPositions = {};
+const vesselState = {};
+const takenSailings = {};
+const systemMessages = {};
+
+function routeIdsOf(systemId) {
+  return Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
+}
+
+function wsdotDate(epochSeconds) {
+  return epochSeconds ? `/Date(${Math.round(epochSeconds * 1000)}-0000)/` : null;
+}
+
+/** Kilometres between two [lat, lon] points (flat-earth: harbour distances). */
+function distanceKm([lat1, lon1], [lat2, lon2]) {
+  const x = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+  const y = lat2 - lat1;
+  return Math.hypot(x, y) * 111.32;
+}
+
+function distanceToPathKm(point, pathPoints) {
+  let best = Infinity;
+  for (let index = 1; index < pathPoints.length; index++) {
+    const [a, b] = [pathPoints[index - 1], pathPoints[index]];
+    const scale = Math.cos(a[0] * Math.PI / 180);
+    const ax = a[1] * scale;
+    const bx = b[1] * scale;
+    const px = point[1] * scale;
+    const dx = bx - ax;
+    const dy = b[0] - a[0];
+    const length = (dx * dx) + (dy * dy);
+    const t = length ? Math.max(0, Math.min(1, (((px - ax) * dx) + ((point[0] - a[0]) * dy)) / length)) : 0;
+    best = Math.min(best, distanceKm(point, [a[0] + (dy * t), (ax + (dx * t)) / scale]));
+  }
+  return best;
+}
+
+/**
+ * Record boats' latest positions.
+ * @param {string} systemId - 'kcwt' or 'sif'.
+ * @param {Array<object>} positions - {mmsi, lat, lon, speed (knots), heading, time (epoch s),
+ *     inService (optional, from the operator), routeHint (optional route id)}.
+ */
+export function updatePositions(systemId, positions) {
+  const fleet = systemFleets[systemId] || [];
+  latestPositions[systemId] ??= {};
+  for (const position of positions) {
+    const boat = fleet.find((candidate) => String(candidate.mmsi) === String(position.mmsi));
+    if (!boat || !Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
+    const previous = latestPositions[systemId][boat.vesselId];
+    if (!previous || position.time >= previous.time) {
+      latestPositions[systemId][boat.vesselId] = {...position};
+    }
+  }
+}
+
+/**
+ * The operator's service message (King County's "Water Taxi Alert"), for RouteAlerts.
+ * @param {string} systemId - System.
+ * @param {object|null} message - {title, text} or null.
+ */
+export function updateSystemMessage(systemId, message) {
+  systemMessages[systemId] = message;
+}
+
+function dockedTerminal(systemId, state, position) {
+  const point = [position.lat, position.lon];
+  const terminals = [...new Set(routeIdsOf(systemId).flatMap((routeId) => systemRoutes[routeId].terminals))];
+  const nearest = terminals
+      .map((abbrev) => ({abbrev, km: distanceKm(point, [systemTerminals[abbrev].lat, systemTerminals[abbrev].lon])}))
+      .sort((first, second) => first.km - second.km)[0];
+  if (!nearest) return null;
+  if (state.docked && state.terminal === nearest.abbrev && nearest.km <= UNDOCK_RADIUS_KM &&
+      (position.speed ?? 0) <= DOCK_SPEED_KNOTS * 1.5) {
+    return nearest.abbrev;
+  }
+  return nearest.km <= DOCK_RADIUS_KM && (position.speed ?? 0) <= DOCK_SPEED_KNOTS ? nearest.abbrev : null;
+}
+
+/** The route a boat is on: from its dock if only one route uses it, else the nearest path (sticky). */
+function routeFor(systemId, state, position, terminal, today) {
+  const routeIds = routeIdsOf(systemId);
+  const point = [position.lat, position.lon];
+  if (terminal) {
+    const serving = routeIds.filter((routeId) => systemRoutes[routeId].terminals.includes(terminal));
+    if (serving.length === 1) return serving[0];
+    if (serving.includes(state.route)) return state.route;
+    if (serving.includes(position.routeHint)) return position.routeHint;
+    return serving.find((routeId) => today[routeId]?.length) || serving[0];
+  }
+  const distances = routeIds.map((routeId) => ({routeId, km: distanceToPathKm(point, systemRoutes[routeId].path)}))
+      .sort((first, second) => first.km - second.km);
+  if (!distances.length || distances[0].km > OFF_ROUTE_KM) return null;
+  const current = distances.find((entry) => entry.routeId === state.route);
+  // Keep the route the boat was on unless it's clearly on another's path (paths share their Seattle end).
+  if (current && current.km <= distances[0].km + 0.4) return current.routeId;
+  return distances[0].routeId;
+}
+
+function otherTerminal(routeId, terminal) {
+  const [first, second] = systemRoutes[routeId].terminals;
+  return terminal === first ? second : first;
+}
+
+/** The terminal a boat underway left, from its heading when it wasn't seen leaving. */
+function departedTerminalByHeading(routeId, position) {
+  const [first, second] = systemRoutes[routeId].terminals.map((abbrev) => systemTerminals[abbrev]);
+  const bearing = (Math.atan2((second.lon - first.lon) * Math.cos(first.lat * Math.PI / 180), second.lat - first.lat) *
+    180 / Math.PI + 360) % 360;
+  const difference = Math.abs((((position.heading ?? 0) - bearing) % 360 + 540) % 360 - 180);
+  return difference < 90 ? systemRoutes[routeId].terminals[0] : systemRoutes[routeId].terminals[1];
+}
+
+function takenKey(routeId, terminal, sailingDay) {
+  return `${routeId}|${terminal}|${sailingDay}`;
+}
+
+/**
+ * Which docked boat is on which sailing: each upcoming sailing from the terminal goes to the running boat
+ * there (or arriving) that can leave soonest; a spare only when none can leave within SPARE_SECONDS.
+ * @return {Map} vesselId -> scheduled departure (epoch seconds).
+ */
+function claimSailings(sailings, boats, now) {
+  const claims = new Map();
+  const pool = boats.map((boat) => ({...boat}));
+  for (const sailing of sailings) {
+    if (!pool.some((boat) => boat.docked)) break;
+    // A boat keeps the sailing it was on until it leaves. A sailing already due otherwise goes only to a
+    // running boat that was at the dock by then (late); one ahead, to a running boat that can leave near
+    // its time, else to a spare when it's about to go.
+    const held = pool.find((boat) => boat.docked && boat.previousClaim === sailing.departure);
+    const canMake = (boat) => sailing.departure < now ?
+      boat.docked && boat.dockedSince <= sailing.departure :
+      boat.availableAt <= sailing.departure + SPARE_SECONDS;
+    let chosen = held || pool.filter((boat) => boat.active && canMake(boat))
+        .sort((first, second) => first.availableAt - second.availableAt ||
+          (first.dockedSince ?? 0) - (second.dockedSince ?? 0))[0];
+    if (!chosen && sailing.departure >= now && sailing.departure - now <= SPARE_SECONDS) {
+      chosen = pool.filter((boat) => boat.docked && !boat.active)
+          .sort((first, second) => first.dockedSince - second.dockedSince)[0];
+    }
+    if (!chosen) continue;
+    if (chosen.docked) claims.set(chosen.vesselId, sailing.departure);
+    pool.splice(pool.indexOf(chosen), 1);
+  }
+  return claims;
+}
+
+/**
+ * WSDOT-shaped vessel records and daily schedules for every system, as of `now`.
+ * @param {number} now - Epoch seconds.
+ * @return {{vessels: Array, schedules: object}} Vessels (WSDOT vessellocations shape) and schedules by route
+ *     (WSDOT schedule shape: TerminalCombos with Times).
+ */
+export function buildSystemData(now) {
+  const vessels = [];
+  const schedules = {};
+  for (const [systemId, fleet] of Object.entries(systemFleets)) {
+    const timetable = systemTimetables[systemId];
+    const sailingDay = sailingDayOf(now, timetable.timeZone);
+    const today = {};
+    for (const routeId of routeIdsOf(systemId)) {
+      today[routeId] = timetableCovers(timetable, sailingDay) ? sailingsOnDay(timetable, routeId, sailingDay) : [];
+      schedules[routeId] = {TerminalCombos: systemRoutes[routeId].terminals.map((from) => ({
+        DepartingTerminalID: systemTerminals[from].TerminalID,
+        ArrivingTerminalID: systemTerminals[otherTerminal(routeId, from)].TerminalID,
+        Times: today[routeId].filter((sailing) => sailing.from === from).map((sailing) => ({
+          DepartingTime: wsdotDate(sailing.departure),
+          VesselPositionNum: null,
+        })),
+      }))};
+    }
+
+    // Each boat's place: docked where, on which route, moving or not.
+    const boats = [];
+    for (const boat of fleet) {
+      const position = latestPositions[systemId]?.[boat.vesselId];
+      const state = vesselState[boat.vesselId] ??= {};
+      if (!position || now - position.time > STALE_SECONDS || position.inService === false) {
+        continue;
+      }
+      const terminal = dockedTerminal(systemId, state, position);
+      const routeId = routeFor(systemId, state, position, terminal, today);
+      if (!routeId) {
+        continue;
+      }
+      if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
+        state.lastMoved = position.time;
+      }
+      if (terminal) {
+        if (!state.docked || state.terminal !== terminal) {
+          state.dockedSince = position.time;
+        }
+        state.docked = true;
+        state.terminal = terminal;
+        state.leftAt = null;
+      } else if (state.docked) {
+        // Just left: on the sailing it was waiting for, if it left near that sailing's time.
+        state.docked = false;
+        state.leftAt = position.time;
+        const sailing = state.claim;
+        state.claim = null;
+        state.sailing = sailing && position.time >= sailing - SAILING_EARLY_SECONDS &&
+          position.time <= sailing + SAILING_LATE_SECONDS ? sailing : null;
+        if (state.sailing) {
+          const key = takenKey(routeId, state.terminal, sailingDayOf(state.sailing, timetable.timeZone));
+          (takenSailings[key] ??= new Set()).add(state.sailing);
+        }
+      } else if (!state.terminal || !systemRoutes[routeId].terminals.includes(state.terminal)) {
+        state.terminal = departedTerminalByHeading(routeId, position);
+        state.sailing = null;
+      }
+      state.route = routeId;
+      boats.push({boat, position, state, routeId});
+    }
+
+    // Sailings for the boats at each terminal.
+    for (const routeId of routeIdsOf(systemId)) {
+      for (const terminal of systemRoutes[routeId].terminals) {
+        const taken = takenSailings[takenKey(routeId, terminal, sailingDay)] || new Set();
+        const upcoming = today[routeId].filter((sailing) => sailing.from === terminal &&
+          sailing.departure >= now - LATE_SECONDS && !taken.has(sailing.departure));
+        const candidates = boats.filter((entry) => entry.routeId === routeId).flatMap(({boat, state, position}) => {
+          const active = Boolean(state.lastMoved) && now - state.lastMoved < ACTIVE_SECONDS;
+          if (state.docked && state.terminal === terminal) {
+            return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince,
+              previousClaim: state.claim, availableAt: Math.max(now, state.dockedSince + TURNAROUND_SECONDS)}];
+          }
+          if (!state.docked && state.terminal === otherTerminal(routeId, terminal)) {
+            const crossing = systemRoutes[routeId].defaultCrossingSeconds;
+            return [{vesselId: boat.vesselId, docked: false, active: true,
+              availableAt: Math.max(now, (state.leftAt || position.time) + crossing) + TURNAROUND_SECONDS}];
+          }
+          return [];
+        });
+        const claims = claimSailings(upcoming, candidates, now);
+        for (const entry of boats) {
+          if (entry.routeId === routeId && entry.state.docked && entry.state.terminal === terminal) {
+            entry.state.claim = claims.get(entry.boat.vesselId) ?? null;
+            entry.spare = !candidates.find((candidate) => candidate.vesselId === entry.boat.vesselId)?.active &&
+              !claims.has(entry.boat.vesselId);
+          }
+        }
+      }
+    }
+
+    for (const {boat, position, state, routeId, spare} of boats) {
+      const departing = systemTerminals[state.terminal];
+      const arriving = systemTerminals[otherTerminal(routeId, state.terminal)];
+      const scheduled = state.docked ? state.claim : state.sailing;
+      vessels.push({
+        VesselID: boat.vesselId,
+        VesselName: boat.name,
+        Mmsi: boat.mmsi,
+        DepartingTerminalID: departing.TerminalID,
+        DepartingTerminalName: departing.TerminalName,
+        DepartingTerminalAbbrev: departing.TerminalAbbrev,
+        ArrivingTerminalID: arriving.TerminalID,
+        ArrivingTerminalName: arriving.TerminalName,
+        ArrivingTerminalAbbrev: arriving.TerminalAbbrev,
+        Latitude: position.lat,
+        Longitude: position.lon,
+        Speed: position.speed ?? 0,
+        Heading: position.heading ?? 0,
+        InService: true,
+        AtDock: Boolean(state.docked),
+        LeftDock: state.docked ? null : wsdotDate(state.leftAt),
+        Eta: null,
+        ScheduledDeparture: wsdotDate(scheduled),
+        OpRouteAbbrev: [routeId],
+        VesselPositionNum: boat.slot,
+        TimeStamp: wsdotDate(position.time),
+        VesselWatchShutFlag: spare ? '1' : '0',
+        VesselWatchShutMsg: spare ? 'Vessel out of service' : '',
+      });
+    }
+  }
+  return {vessels, schedules};
+}
+
+/**
+ * Add each system's operator message to its routes' alerts (after processFerryData).
+ * @param {object} ferryTempoData - Processed route data.
+ */
+export function applySystemAlerts(ferryTempoData) {
+  for (const [systemId, message] of Object.entries(systemMessages)) {
+    if (!message?.text) continue;
+    const routeIds = routeIdsOf(systemId);
+    for (const routeId of routeIds) {
+      const routeData = ferryTempoData[routeId];
+      if (!routeData) continue;
+      routeData.RouteAlerts = [...(routeData.RouteAlerts || []), {
+        Title: message.title || message.text,
+        Text: message.text,
+        Source: 'OperatorMessage',
+        AffectedRouteIDs: routeIds,
+        RouteAlertFlag: true,
+      }];
+    }
+  }
+}
+
+function timeDisplay(epochSeconds, timeZone) {
+  const seconds = localParts(epochSeconds, timeZone).seconds;
+  return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`;
+}
+
+/** The first sailing day from `from` (up to 3 weeks on) whose weekday passes `test` and has sailings. */
+function sampleDay(timetable, routeId, from, test) {
+  for (let offset = 0; offset < 21; offset++) {
+    const day = addDays(from, offset);
+    const weekday = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
+    if (test(weekday) && timetableCovers(timetable, day) && sailingsOnDay(timetable, routeId, day).length) {
+      return day;
+    }
+  }
+  return null;
+}
+
+/**
+ * A route's reference schedule in the shape /api/v1/route/:id/reference-schedule serves for WSF: a weekday
+ * and a weekend timetable per direction ("Daily" when they're the same), from the next such days.
+ * @param {string} routeId - System route.
+ * @param {number} now - Epoch seconds.
+ * @return {object|null} The schedule, or null for a WSF route.
+ */
+export function buildSystemReferenceSchedule(routeId, now) {
+  const route = systemRoutes[routeId];
+  if (!route) return null;
+  const timetable = systemTimetables[route.system];
+  const today = sailingDayOf(now, timetable.timeZone);
+  const weekday = sampleDay(timetable, routeId, today, (day) => day < 5);
+  const weekend = sampleDay(timetable, routeId, today, (day) => day === 5) ||
+    sampleDay(timetable, routeId, today, (day) => day === 6);
+  const times = (day, from) => day ?
+    sailingsOnDay(timetable, routeId, day).filter((sailing) => sailing.from === from)
+        .map((sailing) => timeDisplay(sailing.departure, timetable.timeZone)) :
+    [];
+  const range = [{
+    DateFrom: Date.parse(`${timetable.validFrom}T12:00:00Z`) / 1000,
+    DateThru: Date.parse(`${timetable.validThru}T12:00:00Z`) / 1000,
+  }];
+  const group = (from, dayOp, list) => ({
+    SailingDescription: `Leave ${systemTerminals[from].label}`,
+    DayOpDescription: dayOp,
+    ActiveDateRanges: range,
+    Journs: list.map((time) => ({
+      VesselPositionNum: null,
+      TerminalTimes: [{TimeDisplay: time, Annotations: []}],
+    })),
+  });
+  const groups = route.terminals.flatMap((from) => {
+    const weekdayTimes = times(weekday, from);
+    const weekendTimes = times(weekend, from);
+    if (weekdayTimes.length && weekdayTimes.join() === weekendTimes.join()) {
+      return [group(from, 'Daily', weekdayTimes)];
+    }
+    return [
+      ...(weekdayTimes.length ? [group(from, 'Weekdays', weekdayTimes)] : []),
+      ...(weekendTimes.length ? [group(from, 'Saturday, Sunday & Holidays', weekendTimes)] : []),
+    ];
+  });
+  return {
+    routeId,
+    Description: route.routeName,
+    Source: timetable.source,
+    FeedVersion: timetable.feedVersion,
+    SailingGroups: groups,
+  };
+}
+
+/** Forget all live state (tests). */
+export function resetSystemState() {
+  for (const store of [latestPositions, vesselState, takenSailings, systemMessages]) {
+    for (const key of Object.keys(store)) delete store[key];
+  }
+}

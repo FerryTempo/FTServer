@@ -62,6 +62,15 @@ import { createNotificationRouter } from './notifications/NotificationRoutes.js'
 import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
 import GeoLocator from './GeoLocator.js';
+import { isWsfRoute } from '../data/systems/SystemRoutes.js';
+import {
+  applySystemAlerts,
+  buildSystemData,
+  buildSystemReferenceSchedule,
+  updatePositions as updateSystemPositions,
+  updateSystemMessage,
+} from './systems/SystemVessels.js';
+import { fetchKCWTFeed } from './systems/KCWTFeed.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -658,7 +667,8 @@ app.get('/debug/route/:routeId/reference-schedule', (request, response) => {
     return;
   }
 
-  const referenceSchedule = latestReferenceSchedules?.[routeId];
+  const referenceSchedule = buildSystemReferenceSchedule(routeId, getCurrentEpochSeconds()) ||
+    latestReferenceSchedules?.[routeId];
   if (!referenceSchedule) {
     response.setHeader('Content-Type', 'text');
     response.writeHead(404);
@@ -757,6 +767,15 @@ app.get('/api/v1/route/:routeId/reference-schedule', allowFerryTempoRouteCors, (
     response.setHeader('Content-Type', 'text');
     response.writeHead(400);
     response.end(`Triangle leg route requested: ${routeId}. Use /api/v1/route/triangle/reference-schedule.`);
+    return;
+  }
+
+  // Other systems' timetables are on the server (src/systems), not from WSDOT.
+  const systemReferenceSchedule = buildSystemReferenceSchedule(routeId, getCurrentEpochSeconds());
+  if (systemReferenceSchedule) {
+    response.setHeader('Content-Type', 'application/json');
+    response.writeHead(200);
+    response.end(JSON.stringify({...systemReferenceSchedule, serverVersion: appVersion}));
     return;
   }
 
@@ -1254,14 +1273,18 @@ const fetchAndProcessData = () => {
       .then((vesselData) => {
         gen1Progress.update(vesselData); // Share the existing WSDOT feed.
         updateSailingAnomalies(vesselData);
+        // Other systems' boats and schedules, in WSDOT's shape (src/systems), processed with WSF's.
+        const systemData = buildSystemData(getCurrentEpochSeconds());
+        const allVesselData = [...vesselData, ...systemData.vessels];
         const ferryTempoData = FerryTempo.processFerryData(
-            vesselData,
-            latestScheduleData,
+            allVesselData,
+            {...(latestScheduleData || {}), ...systemData.schedules},
             latestScheduleAlertData,
             latestTerminalBulletinData,
             latestTerminalSailingSpaceData,
             latestTerminalLocationData,
         );
+        applySystemAlerts(ferryTempoData);
         notificationEvaluator.process(ferryTempoData)
             .catch((error) => logger.error(`Notification evaluation failed: ${error.message}`));
         liveActivityEvaluator.process(ferryTempoData)
@@ -1270,7 +1293,7 @@ const fetchAndProcessData = () => {
         latestSnapshot = {saveDate: Math.floor(Date.now() / 1000), ferryTempoData};
 
         // Keep a row for the debug views, and purge any beyond the expiration limit.
-        insertAppData.run(latestSnapshot.saveDate, JSON.stringify(vesselData), JSON.stringify(ferryTempoData));
+        insertAppData.run(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));
         purgeAppData.run();
       })
       .catch((error) => logger.error(`WSDOT is returning: ${error}`))
@@ -1307,6 +1330,39 @@ logger.info(`Fetching terminal sailing space data every ${terminalSailingSpaceFe
 fetchTerminalSailingSpaceDataForPorts();
 setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInterval);
 
+// King County Water Taxi positions and alert message (src/systems/KCWTFeed.js).
+const kcwtFetchInterval = 10000;
+let kcwtFetchInFlight = false;
+let kcwtFeedFailing = false;
+const fetchKCWTData = () => {
+  if (kcwtFetchInFlight) {
+    return;
+  }
+  kcwtFetchInFlight = true;
+  fetchKCWTFeed()
+      .then(({positions, message}) => {
+        updateSystemPositions('kcwt', positions);
+        updateSystemMessage('kcwt', message);
+        if (kcwtFeedFailing) {
+          logger.info('Water Taxi feed is back.');
+        }
+        kcwtFeedFailing = false;
+      })
+      .catch((error) => {
+        // Log once per outage: it's polled every 10 seconds.
+        if (!kcwtFeedFailing) {
+          logger.error(`Water Taxi feed is returning: ${error}`);
+        }
+        kcwtFeedFailing = true;
+      })
+      .finally(() => {
+        kcwtFetchInFlight = false;
+      });
+};
+logger.info(`Fetching Water Taxi data every ${kcwtFetchInterval / 1000} seconds.`);
+fetchKCWTData();
+setInterval(fetchKCWTData, kcwtFetchInterval);
+
 logger.info(`Fetching vessel data every ${fetchInterval / 1000} seconds.`);
 fetchAndProcessData();
 setInterval(fetchAndProcessData, fetchInterval);
@@ -1337,12 +1393,18 @@ if ((ais_key == undefined) || (ais_key == 'undefined') || (ais_key == null)) {
           logger.warn('Cold start: no AppData available yet to compare AIS assignments.');
           return;
         }
-        // check to see if we need to update AIS data with WSDOT assignments
-        const boatAssignments = compareAISData(latestSnapshot.ferryTempoData, aisData);
+        // check to see if we need to update AIS data with WSDOT assignments (WSF routes: the worker's)
+        const wsfFerryTempoData = Object.fromEntries(Object.entries(latestSnapshot.ferryTempoData)
+            .filter(([routeId]) => isWsfRoute(routeId)));
+        const boatAssignments = compareAISData(wsfFerryTempoData, aisData);
         if (boatAssignments && Object.keys(boatAssignments).length > 0) {
           // update the worker with the new boat assignments
           worker.postMessage({ command: "update", boatData: boatAssignments });
         }
+      }
+
+      if (message.type === "systemPosition") {
+        updateSystemPositions(message.systemId, [message.data]);
       }
 
       if (message.type === "disconnected") {

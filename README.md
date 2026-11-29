@@ -97,6 +97,27 @@ vessels off duty. Provisional or incomplete `PortSailingLog` rows do not supply
 completed metrics. New fields also pass through the device-filtered route response
 and triangle leg dictionaries. This repository does not own client decoders.
 
+## Other ferry systems (King County Water Taxi, Staten Island Ferry)
+
+Routes `kcwt-ws`, `kcwt-vi` and `sif` come from `src/systems`, not WSDOT, and are served like WSF's:
+
+- **Timetables:** `data/systems/<system>-timetable.json`, built from each system's GTFS by
+  `node scripts/build-system-timetables.js <kcm-gtfs-dir> <sif-gtfs-dir>` (feed URLs in the script).
+  Rerun when a feed changes; each file keeps its feed's dates (`validThru`).
+- **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
+  10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).
+  The Water Taxis' AIS reports are a second source.
+- **Sailings:** neither system says which boat makes which sailing, so `SystemVessels.js` decides it:
+  a boat at a terminal is on the next sailing no other boat can make sooner, and keeps it until it leaves.
+  Spares laid up at a terminal are off duty until a sailing needs them.
+- The results are WSDOT-shaped vessel records and schedules, processed with WSF's by `FerryTempo.js`, so
+  delays, sailing logs, ETAs, pings and Live Activities work the same. WSF-only code (WSDOT requests, the WSF
+  AIS route assignment) skips these routes (`isWsfRoute`).
+- **Alerts:** the Water Taxi's operator message (when not routine) is a route alert. Staten Island publishes
+  none.
+- Sailing days still turn at 3:00 Pacific for every route (the logs share one day): Staten Island's day
+  resets at 6:00 Eastern.
+
 ## Push notifications
 
 Sailing pings go to iOS through APNs (`APNS_*` variables) and to Android through Firebase Cloud Messaging.

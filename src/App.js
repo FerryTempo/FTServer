@@ -73,6 +73,7 @@ import {
 import { activeAlertsByRoute, fetchAlerts, fetchVehiclePositions } from './systems/GtfsRealtime.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
 import { fetchKitsapPositions, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js';
+import { fetchSf511Alerts, fetchSf511Positions } from './systems/SF511.js';
 import { systemFeeds } from './systems/GtfsTimetableBuilder.js';
 import { mergeSystemPass } from './systems/SystemPass.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
@@ -1445,6 +1446,43 @@ const fetchKitsapAlerts = () => {
 };
 fetchKitsapAlerts();
 setInterval(fetchKitsapAlerts, metroAlertsFetchInterval);
+
+// San Francisco Bay Ferry through 511 (src/systems/SF511.js), only with SF511_API_KEY: positions every 90
+// seconds and alerts every 10 minutes keep within 511's default 60 requests an hour (with the weekly
+// timetable); SF511_POSITIONS_SECONDS sets a shorter interval once 511 raises the limit.
+if (process.env.SF511_API_KEY) {
+  let sf511FetchInFlight = false;
+  let sf511FeedFailing = false;
+  const fetchSf511Data = () => {
+    if (sf511FetchInFlight) return;
+    sf511FetchInFlight = true;
+    fetchSf511Positions()
+        .then((positions) => {
+          updateSystemPositions('sfb', positions);
+          if (sf511FeedFailing) logger.info('511 SF Bay Ferry feed is back.');
+          sf511FeedFailing = false;
+        })
+        .catch((error) => {
+          if (!sf511FeedFailing) logger.error(`511 SF Bay Ferry feed is returning: ${error.message}`);
+          sf511FeedFailing = true;
+        })
+        .finally(() => {
+          sf511FetchInFlight = false;
+        });
+  };
+  fetchSf511Data();
+  setInterval(fetchSf511Data, Number(process.env.SF511_POSITIONS_SECONDS || 90) * 1000);
+  const fetchSf511AlertData = () => {
+    fetchSf511Alerts()
+        .then((alerts) => updateFeedAlerts('sfb', activeAlertsByRoute(alerts, systemFeeds.sfb.routes,
+            getCurrentEpochSeconds())))
+        .catch((error) => logger.error(`511 SF Bay Ferry alerts are returning: ${error.message}`));
+  };
+  fetchSf511AlertData();
+  setInterval(fetchSf511AlertData, 600000);
+} else {
+  logger.info('SF511_API_KEY is not set: San Francisco Bay Ferry runs on its bundled timetable, without live boats.');
+}
 
 logger.info(`Fetching Water Taxi data every ${kcwtFetchInterval / 1000} seconds.`);
 fetchKCWTData();

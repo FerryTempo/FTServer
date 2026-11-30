@@ -9,6 +9,7 @@ import path from 'path';
 import fetch from 'node-fetch';
 import {buildTimetable, systemFeeds, zipReader} from './GtfsTimetableBuilder.js';
 import {systemTimetables} from './SystemVessels.js';
+import {redactKeys} from './SF511.js';
 
 const REFRESH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 const FIRST_REFRESH_DELAY_MS = 2 * 60 * 1000;
@@ -57,7 +58,13 @@ export function loadSavedTimetables(logger, directory = process.env.STATE_DIR) {
 
 /** Download and rebuild one system's timetable; replace and save it when it changed. */
 export async function refreshTimetable(systemId, logger) {
-  const response = await fetch(systemFeeds[systemId].url, {signal: AbortSignal.timeout(120000)});
+  const {url} = systemFeeds[systemId];
+  const feedUrl = typeof url === 'function' ? url() : url;
+  // No key for the feed (511's): keep the bundled timetable.
+  if (!feedUrl) return false;
+  const response = await fetch(feedUrl, {signal: AbortSignal.timeout(120000)}).catch((error) => {
+    throw new Error(redactKeys(error.message));
+  });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   const rebuilt = await buildTimetable(systemId, zipReader(Buffer.from(await response.arrayBuffer())));
   const reason = refusal(systemTimetables[systemId], rebuilt);

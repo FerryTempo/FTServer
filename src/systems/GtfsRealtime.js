@@ -85,7 +85,7 @@ export function decodeAlerts(feed) {
 /**
  * The alerts active now for some routes, by our route ID.
  * @param {Array<object>} alerts - From decodeAlerts.
- * @param {object} routeMap - Feed route ID -> our route ID.
+ * @param {object} routeMap - Feed route ID -> our route ID, or an array of them.
  * @param {number} now - Epoch seconds.
  * @return {object} Our route ID -> [{title, text}].
  */
@@ -95,7 +95,8 @@ export function activeAlertsByRoute(alerts, routeMap, now) {
     const active = alert.periods.length === 0 ||
       alert.periods.some((period) => (!period.start || period.start <= now) && (!period.end || now <= period.end));
     if (!active || !(alert.title || alert.text)) continue;
-    for (const routeId of new Set(alert.routeIds.map((id) => routeMap[id]).filter(Boolean))) {
+    // A feed route can map to several of ours (San Francisco Bay Ferry's routes to their legs).
+    for (const routeId of new Set(alert.routeIds.flatMap((id) => [].concat(routeMap[id] || [])))) {
       (byRoute[routeId] ??= []).push({title: alert.title || alert.text, text: alert.text || alert.title});
     }
   }

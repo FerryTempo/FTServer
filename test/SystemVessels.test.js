@@ -346,3 +346,49 @@ describe('Kitsap', () => {
     expect(['kff-po', 'kff-an']).toContain(boatRecord(buildSystemData(at('12:00')), 'Admiral Pete').OpRouteAbbrev[0]);
   });
 });
+
+describe('San Francisco Bay Ferry', () => {
+  beforeEach(() => resetSystemState());
+  const PACIFIC = 'America/Los_Angeles';
+  const OAKLAND = {lat: 37.79509, lon: -122.27976};
+  const ALAMEDA = {lat: 37.79076, lon: -122.29398};
+
+  test('a trip calling at three terminals runs one sailing per leg, and a boat is on the leg from its dock', () => {
+    // A Saturday trip San Francisco > Alameda > Oakland: two legs with one trip ID.
+    const day = '2026-12-05';
+    const legsOn = (routeId) => sailingsOnDay(systemTimetables.sfb, routeId, day);
+    const toAlameda = legsOn('sfb-ala').find((sailing) => sailing.from === 'FBG' &&
+      legsOn('sfb-oa').some((leg) => leg.tripId === sailing.tripId));
+    const onward = legsOn('sfb-oa').find((sailing) => sailing.tripId === toAlameda.tripId);
+    expect(onward).toMatchObject({from: 'ALA', to: 'OAK', block: toAlameda.block});
+    expect(onward.departure).toBeGreaterThanOrEqual(toAlameda.arrival);
+
+    // Zalophus at Alameda on that trip: the Alameda > Oakland leg (not back to San Francisco).
+    const now = onward.departure - 120;
+    expect(localParts(now, PACIFIC).date).toBe(day);
+    updatePositions('sfb', [{vehicleId: 'Zalophus', ...ALAMEDA, speed: 0, heading: 0, time: now,
+      routeHint: ['sfb-oak', 'sfb-ala', 'sfb-oa'], tripId: toAlameda.tripId, source: 'feed'}]);
+    const record = boatRecord(buildSystemData(now), 'Zalophus');
+    expect(record).toMatchObject({OpRouteAbbrev: ['sfb-oa'], DepartingTerminalAbbrev: 'ALA', ArrivingTerminalAbbrev: 'OAK'});
+    expect(getEpochSecondsFromWSDOT(record.ScheduledDeparture)).toBe(onward.departure);
+  });
+
+  test('a spare laid up at Oakland stays off the Short Hop', () => {
+    updatePositions('sfb', [{vehicleId: 'Taurus', ...OAKLAND, speed: 0, heading: 0, time: at('12:00'), source: 'feed'}]);
+    expect(boatRecord(buildSystemData(at('12:00')), 'Taurus').OpRouteAbbrev[0]).not.toBe('sfb-sh');
+  });
+});
+
+describe('laid-up boats', () => {
+  beforeEach(() => resetSystemState());
+
+  test('a boat still at a maintenance berth, with no trip, is left out', () => {
+    // Karl and Taurus at Alameda Point (2026-11-30), 700 m from the Seaplane terminal.
+    const yard = {lat: 37.77082, lon: -122.30006};
+    updatePositions('sfb', [{vehicleId: 'Karl', ...yard, speed: 0, heading: 0, time: at('09:00'), source: 'feed'}]);
+    expect(boatRecord(buildSystemData(at('09:00')), 'Karl')).toBeUndefined();
+    // Moving off the berth, it's back.
+    updatePositions('sfb', [{vehicleId: 'Karl', ...yard, speed: 12, heading: 0, time: at('09:01'), source: 'feed'}]);
+    expect(boatRecord(buildSystemData(at('09:01')), 'Karl')).toBeDefined();
+  });
+});

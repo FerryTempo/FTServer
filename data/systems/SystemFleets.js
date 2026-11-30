@@ -7,6 +7,7 @@
  */
 const FAST = ['kff-br', 'kff-ki', 'kff-so'];
 const FOOT = ['kff-po', 'kff-an'];
+const SFB = ['sfb-oak', 'sfb-ala', 'sfb-oa', 'sfb-so', 'sfb-sa', 'sfb-vj', 'sfb-mi', 'sfb-hb', 'sfb-ri', 'sfb-se'];
 
 export const systemFleets = {
   kcwt: [
@@ -34,6 +35,28 @@ export const systemFleets = {
     {name: 'Waterman', vesselId: 9208, slot: 1, routes: FOOT},
     {name: 'Carlisle II', vesselId: 9209, slot: 2, routes: FOOT},
     {name: 'Admiral Pete', vesselId: 9210, slot: 3, feedId: 'AdmPete', routes: FOOT},
+  ],
+  // San Francisco Bay Ferry's 18 boats (sfbayferry.com/meet-our-fleet, 2026-11-30), named in 511's feed by their
+  // full names. The Short Hop's small water shuttle isn't one of them.
+  sfb: [
+    {name: 'Dorado', vesselId: 9301, slot: 1, routes: SFB},
+    {name: 'Delphinus', vesselId: 9302, slot: 2, routes: SFB},
+    {name: 'Karl', vesselId: 9303, slot: 3, routes: SFB},
+    {name: 'Zalophus', vesselId: 9304, slot: 4, routes: SFB},
+    {name: 'Pyxis', vesselId: 9305, slot: 5, routes: SFB},
+    {name: 'Vela', vesselId: 9306, slot: 6, routes: SFB},
+    {name: 'Lyra', vesselId: 9307, slot: 7, routes: SFB},
+    {name: 'Hydrus', vesselId: 9308, slot: 8, routes: SFB},
+    {name: 'Cetus', vesselId: 9309, slot: 9, routes: SFB},
+    {name: 'Argo', vesselId: 9310, slot: 10, routes: SFB},
+    {name: 'Carina', vesselId: 9311, slot: 11, routes: SFB},
+    {name: 'Gemini', vesselId: 9312, slot: 12, routes: SFB},
+    {name: 'Pisces', vesselId: 9313, slot: 13, routes: SFB},
+    {name: 'Taurus', vesselId: 9314, slot: 14, routes: SFB},
+    {name: 'Scorpio', vesselId: 9315, slot: 15, routes: SFB},
+    {name: 'Peralta', vesselId: 9316, slot: 16, routes: SFB},
+    {name: 'Intintoli', vesselId: 9317, slot: 17, routes: SFB},
+    {name: 'Mare Island', vesselId: 9318, slot: 18, routes: SFB},
   ],
 };
 

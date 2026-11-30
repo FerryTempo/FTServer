@@ -46,6 +46,9 @@ const SAILING_LATE_SECONDS = 3 * 60 * 60;
 // A boat that has just left a terminal docks there again only once it has stopped close in.
 const REDOCK_SECONDS = 5 * 60;
 const REDOCK_RADIUS_KM = 0.15;
+// A boat still this long away from every dock, reporting no trip, is laid up (San Francisco Bay Ferry's
+// maintenance berths at Alameda Point) and left out.
+const LAID_UP_SECONDS = 15 * 60;
 // Boats leave up to this long before a sailing's time and are still on it.
 const EARLY_LEAVE_SECONDS = 3 * 60;
 // Dead reckoning for boats underway between reports: from this old, and no further than this share of
@@ -155,16 +158,25 @@ function dockedTerminal(systemId, state, position) {
 function routeFor(systemId, boat, state, position, terminal, today) {
   const routeIds = routeIdsOf(systemId).filter((routeId) => !boat.routes || boat.routes.includes(routeId));
   const point = [position.lat, position.lon];
-  // A boat reporting the trip it's on (Kitsap's feed) is on that trip's route.
-  const hint = position.routeHint;
-  if (position.tripId && routeIds.includes(hint) && (!terminal || systemRoutes[hint].terminals.includes(terminal))) {
-    return hint;
+  // The feed's route for the boat's trip: one route, or a trip's legs (San Francisco Bay Ferry's).
+  const hints = [].concat(position.routeHint || []);
+  if (position.tripId) {
+    // A boat reporting its trip is on the trip's leg from where it's docked, or from the dock it left.
+    const from = terminal || state.terminal;
+    const leg = routeIds.find((routeId) => today[routeId]?.some((sailing) => sailing.tripId === position.tripId &&
+      sailing.from === from));
+    if (leg) return leg;
+    const [hint] = hints;
+    if (hints.length === 1 && routeIds.includes(hint) && (!terminal || systemRoutes[hint].terminals.includes(terminal))) {
+      return hint;
+    }
   }
   if (terminal) {
     const serving = routeIds.filter((routeId) => systemRoutes[routeId].terminals.includes(terminal));
     if (serving.length === 1) return serving[0];
     if (serving.includes(state.route)) return state.route;
-    if (serving.includes(position.routeHint)) return position.routeHint;
+    const hinted = serving.find((routeId) => hints.includes(routeId));
+    if (hinted) return hinted;
     return serving.find((routeId) => today[routeId]?.length) || serving[0];
   }
   const distances = routeIds.map((routeId) => ({routeId, km: distanceToPathKm(point, systemRoutes[routeId].path)}))
@@ -263,12 +275,16 @@ export function buildSystemData(now) {
         continue;
       }
       const terminal = dockedTerminal(systemId, state, position);
+      if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
+        state.lastMoved = position.time;
+      }
+      if (!terminal && !position.tripId && (position.speed ?? 0) <= DOCK_SPEED_KNOTS &&
+        (!state.lastMoved || position.time - state.lastMoved > LAID_UP_SECONDS)) {
+        continue;
+      }
       const routeId = routeFor(systemId, boat, state, position, terminal, today);
       if (!routeId) {
         continue;
-      }
-      if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
-        state.lastMoved = position.time;
       }
       if (terminal) {
         if (!state.docked || state.terminal !== terminal) {

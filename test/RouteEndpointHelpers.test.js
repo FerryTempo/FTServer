@@ -268,6 +268,17 @@ describe('Route endpoint helpers', () => {
       'kff-so',
       'kff-po',
       'kff-an',
+      'sfb-oak',
+      'sfb-ala',
+      'sfb-oa',
+      'sfb-so',
+      'sfb-sa',
+      'sfb-vj',
+      'sfb-mi',
+      'sfb-hb',
+      'sfb-ri',
+      'sfb-se',
+      'sfb-sh',
     ]);
     expect(triangle.legs.map((leg) => leg.routeId)).toEqual(['f-s', 'f-v', 's-v']);
     expect(triangle.legs[1].dataHref).toEqual('/debug/route/f-v');
@@ -281,6 +292,7 @@ describe('Route endpoint helpers', () => {
     const sections = getDebugRouteSections(anomalies);
     expect(sections.map((section) => section.title)).toEqual([
       'Routes: WSF', 'Routes: King County Water Taxi', 'Routes: Staten Island Ferry', 'Routes: Kitsap Fast Ferries',
+      'Routes: San Francisco Bay Ferry',
     ]);
     expect(sections[0].routeLinks.map((link) => link.routeId)).toContain('triangle');
     expect(sections[0].anomalies).toEqual(anomalies);

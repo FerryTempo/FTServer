@@ -8,6 +8,8 @@ import path from 'path';
 import readline from 'readline';
 import {Readable} from 'stream';
 import zlib from 'zlib';
+import {systemRoutes} from '../../data/systems/SystemRoutes.js';
+import {sf511Url} from './SF511.js';
 
 export const systemFeeds = {
   kcwt: {
@@ -38,7 +40,32 @@ export const systemFeeds = {
     // The foot ferries' Bremerton dock (82) is beside the fast ferry dock (230): one terminal here.
     stops: {'230': 'BFF', '82': 'BFF', '246': 'KFF', '969': 'SFF', '261': 'P50', '83': 'POR', '84': 'ANN'},
   },
+  sfb: {
+    timeZone: 'America/Los_Angeles',
+    // 511.org's copy of San Francisco Bay Ferry's feed (needs SF511_API_KEY; data provided by 511.org).
+    url: () => sf511Url('datafeeds', {operator_id: 'SB'}),
+    source: '511.org datafeeds, operator SB (San Francisco Bay Ferry)',
+    // Trips calling at three terminals (Alameda > Oakland > San Francisco) become one sailing per leg, each on
+    // the route between its two terminals (`legs`). The feed's routes, for its trips, alerts and vehicles.
+    legs: true,
+    routes: {
+      'OA': ['sfb-oak', 'sfb-ala', 'sfb-oa'], 'SSF': ['sfb-so', 'sfb-sa', 'sfb-oa'], 'VJO': ['sfb-vj', 'sfb-mi'],
+      'HB': ['sfb-hb'], 'RCH': ['sfb-ri'], 'SEA': ['sfb-se'], 'OAS': ['sfb-sh'],
+    },
+    // The Ferry Building's gates are one terminal.
+    stops: {
+      '7201': 'FBG', '72011': 'FBG', '72012': 'FBG', '72013': 'FBG', 'gatee': 'FBG', 'gateef': 'FBG', 'gatef': 'FBG',
+      'gateg': 'FBG', '7209': 'OAK', '7208': 'ALA', '7205': 'SSF', '7206': 'HBF', '7211': 'RCH', '7207': 'SPL',
+      '7212': 'VJO', '7213': 'MAR', '7216': 'ALS', '7215': 'JLS',
+    },
+  },
 };
+
+/** The system's route between two terminals, for `legs` feeds. */
+function legRoute(systemId, from, to) {
+  return Object.keys(systemRoutes).find((routeId) => systemRoutes[routeId].system === systemId &&
+    systemRoutes[routeId].terminals.includes(from) && systemRoutes[routeId].terminals.includes(to)) || null;
+}
 
 function parseCsvLine(line) {
   const fields = [];
@@ -139,7 +166,7 @@ function isoDate(gtfsDate) {
 
 /**
  * Build a system's timetable from its feed.
- * @param {string} systemId - 'kcwt' or 'sif'.
+ * @param {string} systemId - A systemFeeds key.
  * @param {Function} readRows - (fileName, callback) reader (directoryReader or zipReader).
  * @param {Function} warn - For skipped services.
  * @return {Promise<object>} The timetable.
@@ -150,6 +177,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   await readRows('trips.txt', (row) => {
     const route = config.routes[row.route_id];
     if (route) {
+      // `legs` feeds name each sailing's route from its terminals.
       trips.set(row.trip_id, {id: row.trip_id, route, service: row.service_id, block: row.block_id || null, stops: []});
     }
   });
@@ -193,6 +221,23 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   for (const trip of trips.values()) {
     if (!services[trip.service]) continue;
     const stops = trip.stops.sort((first, second) => first.sequence - second.sequence);
+    if (config.legs) {
+      const calls = stops.filter((stop) => stop.terminal);
+      if (calls.length !== stops.length) {
+        throw new Error(`${systemId}: trip with unmapped stops ${stops.map((stop) => stop.stopId).join(' > ')}`);
+      }
+      for (const [from, to] of calls.slice(1).map((stop, index) => [calls[index], stop])) {
+        if (from.terminal === to.terminal) continue;
+        const route = legRoute(systemId, from.terminal, to.terminal);
+        // A leg no route serves is an empty move (Golden Gate's Tiburon to Angel Island).
+        if (!route) {
+          warn(`${systemId}: no route for ${from.terminal} > ${to.terminal} (trip ${trip.id}); skipped`);
+          continue;
+        }
+        rows.push([route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival, trip.id]);
+      }
+      continue;
+    }
     const from = stops[0];
     const to = stops[stops.length - 1];
     if (!from?.terminal || !to?.terminal || from.terminal === to.terminal) {

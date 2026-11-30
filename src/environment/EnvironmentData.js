@@ -21,6 +21,12 @@ export const tideStations = {
   'sea-br': {id: '9445958', label: 'Bremerton, Sinclair Inlet, Port Orchard', timeZone: PACIFIC},
   'pd-tal': {id: '9446375', label: 'Tahlequah, Neil Pt., Dalco Passage, Vashon I.', timeZone: PACIFIC},
   'new-york': {id: '8518750', label: 'The Battery, NY', timeZone: 'America/New_York'},
+  'san-francisco': {id: '9414290', label: 'San Francisco', timeZone: PACIFIC},
+  'oakland': {id: '9414763', label: 'Oakland Berth 67', timeZone: PACIFIC},
+  'alameda': {id: '9414750', label: 'Alameda', timeZone: PACIFIC},
+  'richmond': {id: '9414863', label: 'Richmond', timeZone: PACIFIC},
+  'mare-island': {id: '9415218', label: 'Mare Island', timeZone: PACIFIC},
+  'oyster-point': {id: '9414392', label: 'Oyster Point Marina', timeZone: PACIFIC},
 };
 
 /** Places by sky resource. */
@@ -29,6 +35,8 @@ export const skyPlaces = {
     standardUTCOffsetHours: -8},
   'new-york': {label: 'New York, NY', latitude: 40.7128, longitude: -74.006, timeZone: 'America/New_York',
     standardUTCOffsetHours: -5},
+  'san-francisco': {label: 'San Francisco, CA', latitude: 37.7749, longitude: -122.4194, timeZone: PACIFIC,
+    standardUTCOffsetHours: -8},
 };
 
 const builders = {

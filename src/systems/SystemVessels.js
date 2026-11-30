@@ -557,6 +557,27 @@ export function getSystemDebug(now) {
   }]));
 }
 
+/**
+ * Each boat's place and the sailings already gone, for StatePersistence: a restart that forgot them
+ * reopened sailings already made, and the next departure was logged against one (Pier 50's 06:45,
+ * 2026-11-30).
+ * @return {object} {vesselState, takenSailings}.
+ */
+export function exportSystemState() {
+  return {
+    vesselState,
+    takenSailings: Object.fromEntries(Object.entries(takenSailings).map(([key, set]) => [key, [...set]])),
+  };
+}
+
+/** Restore exportSystemState's output. */
+export function importSystemState(state) {
+  Object.assign(vesselState, state?.vesselState || {});
+  for (const [key, departures] of Object.entries(state?.takenSailings || {})) {
+    takenSailings[key] = new Set(departures);
+  }
+}
+
 /** Forget all live state (tests). */
 export function resetSystemState() {
   for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {

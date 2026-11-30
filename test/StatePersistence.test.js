@@ -4,6 +4,7 @@ import path from 'path';
 import {saveState, loadState, stateFilePath} from '../src/StatePersistence.js';
 import {exportStorageState, importStorageState, recordSailingDepartureDelay, getSailingLog} from '../src/Utils.js';
 import {exportCompletedMetrics, importCompletedMetrics} from '../src/FerryTempo.js';
+import {exportSystemState, importSystemState, resetSystemState} from '../src/systems/SystemVessels.js';
 
 describe('StatePersistence', () => {
   let directory;
@@ -34,6 +35,19 @@ describe('StatePersistence', () => {
 
     expect(loadState(filePath)).toBe(true);
     expect(getSailingLog('persist-test-port', [], now)).toEqual([[now - 600, 420, null, 1]]);
+  });
+
+  test('restores the other systems\' boat states and sailings already gone', () => {
+    importSystemState({vesselState: {9203: {docked: true, terminal: 'BFF', claim: 1000}},
+      takenSailings: {'kff-br|P50|2026-11-30': [900]}});
+    expect(saveState(stateFilePath(directory))).toBe(true);
+    resetSystemState();
+    expect(exportSystemState().takenSailings).toEqual({});
+
+    expect(loadState(stateFilePath(directory))).toBe(true);
+    expect(exportSystemState()).toEqual({vesselState: {9203: {docked: true, terminal: 'BFF', claim: 1000}},
+      takenSailings: {'kff-br|P50|2026-11-30': [900]}});
+    resetSystemState();
   });
 
   test('restores the completed-departure metrics', () => {

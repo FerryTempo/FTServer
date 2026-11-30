@@ -1,7 +1,8 @@
 /**
  * StatePersistence.js
  * ===================
- * Saves the day's in-memory state (sailing logs, day averages and completed-departure metrics) to a file
+ * Saves the day's in-memory state (sailing logs, day averages, completed-departure metrics and the other
+ * systems' boat states) to a file
  * on a persistent disk, and restores it at startup, so a deploy or restart doesn't wipe the day's history.
  *
  * Enabled only when STATE_DIR is set (for example a Render persistent disk mounted at /var/data);
@@ -12,6 +13,7 @@ import path from 'path';
 import Logger from './Logger.js';
 import {exportStorageState, importStorageState} from './Utils.js';
 import {exportCompletedMetrics, importCompletedMetrics} from './FerryTempo.js';
+import {exportSystemState, importSystemState} from './systems/SystemVessels.js';
 
 const logger = new Logger();
 const STATE_VERSION = 1;
@@ -38,6 +40,7 @@ export function saveState(filePath = stateFilePath()) {
       savedAt: Math.floor(Date.now() / 1000),
       storage: exportStorageState(),
       completedMetrics: exportCompletedMetrics(),
+      systems: exportSystemState(),
     };
     fs.mkdirSync(path.dirname(filePath), {recursive: true});
     const temporaryPath = `${filePath}.tmp`;
@@ -65,6 +68,7 @@ export function loadState(filePath = stateFilePath()) {
     }
     importStorageState(state.storage);
     importCompletedMetrics(state.completedMetrics);
+    importSystemState(state.systems);
     logger.info(`Restored state saved at ${new Date(state.savedAt * 1000).toISOString()}.`);
     return true;
   } catch (error) {

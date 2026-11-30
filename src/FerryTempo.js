@@ -30,6 +30,7 @@ import routeFTData from '../data/RouteFTData.js';
 import {bestArrivalEta, estimateRemainingSeconds, routeLengthKm} from './ArrivalEstimate.js';
 import routePositionData from '../data/RoutePositionData.js';
 import Logger from './Logger.js';
+import {isWsfRoute} from '../data/systems/SystemRoutes.js';
 
 const logger = new Logger();
 const boatArrivalCache = {};
@@ -37,6 +38,7 @@ const boatDepartureCache = {};
 const boatObservedLeftDockCache = {};
 // The sailing each boat is on, as WSF reported it while the boat was docked (the sailing it was about to make).
 // Underway, WSF can drop ScheduledDeparture (0) or switch it to a later sailing; the crossing stays bound to this.
+// WSF only: the other systems' records (SystemVessels) decide the sailing as the boat leaves and keep it.
 const boatBoundScheduledDepartureCache = {};
 const boatLastDepartureDelayCache = {};
 const portDepartureDelayCache = {};
@@ -948,14 +950,14 @@ export default {
         }
 
         // Bind the crossing to the sailing seen at the dock (see boatBoundScheduledDepartureCache).
-        if (AtDock && epochScheduledDeparture) {
+        if (AtDock && epochScheduledDeparture && isWsfRoute(routeAbbreviation)) {
           boatBoundScheduledDepartureCache[VesselName] = {
             scheduledDeparture: epochScheduledDeparture,
             departingTerminalID: DepartingTerminalID,
           };
         }
         const boundDeparture = boatBoundScheduledDepartureCache[VesselName];
-        const scheduledDeparture = (!AtDock && boundDeparture &&
+        const scheduledDeparture = (!AtDock && boundDeparture && isWsfRoute(routeAbbreviation) &&
           boundDeparture.departingTerminalID == DepartingTerminalID) ?
           boundDeparture.scheduledDeparture :
           epochScheduledDeparture;

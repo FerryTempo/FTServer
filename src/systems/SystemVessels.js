@@ -62,6 +62,8 @@ const latestPositions = {};
 // The trip and route each boat's operator feed last gave (San Francisco Bay Ferry's 511): carried onto AIS
 // positions, which have neither, for FEED_TRIP_SECONDS.
 const feedTrips = {};
+// Each system's boats by GTFS block for the sailing day: '<system>|<day>' -> block -> {vesselId, slot}.
+const blockBoats = {};
 const FEED_TRIP_SECONDS = 5 * 60;
 // The operator's in-service flag by boat (King County's feed), whichever source the position is from.
 const operatorInService = {};
@@ -273,14 +275,6 @@ export function buildSystemData(now) {
     const today = {};
     for (const routeId of routeIdsOf(systemId)) {
       today[routeId] = timetableCovers(timetable, sailingDay) ? sailingsOnDay(timetable, routeId, sailingDay) : [];
-      schedules[routeId] = {TerminalCombos: systemRoutes[routeId].terminals.map((from) => ({
-        DepartingTerminalID: systemTerminals[from].TerminalID,
-        ArrivingTerminalID: systemTerminals[otherTerminal(routeId, from)].TerminalID,
-        Times: today[routeId].filter((sailing) => sailing.from === from).map((sailing) => ({
-          DepartingTime: wsdotDate(sailing.departure),
-          VesselPositionNum: null,
-        })),
-      }))};
     }
 
     // Each boat's place: docked where, on which route, moving or not.
@@ -407,6 +401,37 @@ export function buildSystemData(now) {
         VesselWatchShutFlag: spare ? '1' : '0',
         VesselWatchShutMsg: spare ? 'Vessel out of service' : '',
       });
+    }
+
+    // Each boat's run for the day (its GTFS block): the block of the sailing it's on or waiting for. Every
+    // sailing of that block then carries the boat's position, so the app weaves its schedule strings as the
+    // boat runs them (as WSF's schedule names the boat per sailing). Blocks no boat is seen on stay unnamed.
+    const dayKey = `${systemId}|${sailingDay}`;
+    for (const key of Object.keys(blockBoats)) {
+      if (key.startsWith(`${systemId}|`) && key !== dayKey) delete blockBoats[key];
+    }
+    const blocks = blockBoats[dayKey] ??= {};
+    for (const {boat, position, state, routeId} of boats) {
+      const departure = state.docked ? state.claim : state.sailing;
+      const sailing = (position.tripId && today[routeId].find((candidate) => candidate.tripId === position.tripId &&
+        candidate.from === state.terminal)) ||
+        (departure && today[routeId].find((candidate) => candidate.departure === departure &&
+          candidate.from === state.terminal));
+      if (!sailing?.block) continue;
+      for (const [block, owner] of Object.entries(blocks)) {
+        if (owner.vesselId === boat.vesselId) delete blocks[block];
+      }
+      blocks[sailing.block] = {vesselId: boat.vesselId, slot: boat.slot};
+    }
+    for (const routeId of routeIdsOf(systemId)) {
+      schedules[routeId] = {TerminalCombos: systemRoutes[routeId].terminals.map((from) => ({
+        DepartingTerminalID: systemTerminals[from].TerminalID,
+        ArrivingTerminalID: systemTerminals[otherTerminal(routeId, from)].TerminalID,
+        Times: today[routeId].filter((sailing) => sailing.from === from).map((sailing) => ({
+          DepartingTime: wsdotDate(sailing.departure),
+          VesselPositionNum: (sailing.block && blocks[sailing.block]?.slot) || null,
+        })),
+      }))};
     }
   }
   return {vessels, schedules};
@@ -599,6 +624,7 @@ export function getSystemDebug(now) {
 export function exportSystemState() {
   return {
     vesselState,
+    blockBoats,
     takenSailings: Object.fromEntries(Object.entries(takenSailings).map(([key, set]) => [key, [...set]])),
   };
 }
@@ -606,6 +632,7 @@ export function exportSystemState() {
 /** Restore exportSystemState's output. */
 export function importSystemState(state) {
   Object.assign(vesselState, state?.vesselState || {});
+  Object.assign(blockBoats, state?.blockBoats || {});
   for (const [key, departures] of Object.entries(state?.takenSailings || {})) {
     takenSailings[key] = new Set(departures);
   }
@@ -613,7 +640,7 @@ export function importSystemState(state) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, feedTrips, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
+  for (const store of [latestPositions, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
     for (const key of Object.keys(store)) delete store[key];
   }
 }

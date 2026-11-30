@@ -46,7 +46,7 @@ describe('StatePersistence', () => {
 
     expect(loadState(stateFilePath(directory))).toBe(true);
     expect(exportSystemState()).toEqual({vesselState: {9203: {docked: true, terminal: 'BFF', claim: 1000}},
-      takenSailings: {'kff-br|P50|2026-11-30': [900]}});
+      blockBoats: {}, takenSailings: {'kff-br|P50|2026-11-30': [900]}});
     resetSystemState();
   });
 

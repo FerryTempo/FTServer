@@ -430,3 +430,28 @@ describe('AIS with a feed trip', () => {
     expect(boatRecord(buildSystemData(now), 'Zalophus').OpRouteAbbrev).toEqual(['sfb-oa']);
   });
 });
+
+describe('schedule strings by block', () => {
+  beforeEach(() => resetSystemState());
+
+  test('a boat seen on a sailing names every sailing of its block that day; other blocks stay unnamed', () => {
+    const day = '2026-12-05';
+    const legsOn = (routeId) => sailingsOnDay(systemTimetables.sfb, routeId, day);
+    const toAlameda = legsOn('sfb-ala').find((sailing) => sailing.from === 'FBG' &&
+      legsOn('sfb-oa').some((leg) => leg.tripId === sailing.tripId));
+    const now = toAlameda.departure - 120;
+    updatePositions('sfb', [{vehicleId: 'Zalophus', lat: 37.79476, lon: -122.39125, speed: 0, heading: 0, time: now,
+      routeHint: ['sfb-oak', 'sfb-ala', 'sfb-oa'], tripId: toAlameda.tripId, source: 'feed'}]);
+    const {schedules} = buildSystemData(now);
+    const zalophusSlot = 4;
+    const times = (routeId) => schedules[routeId].TerminalCombos.flatMap((combo) => combo.Times);
+    const blockOf = (routeId, time) => legsOn(routeId).find((sailing) =>
+      sailing.departure === getEpochSecondsFromWSDOT(time.DepartingTime)).block;
+    for (const routeId of ['sfb-oak', 'sfb-ala', 'sfb-oa']) {
+      for (const time of times(routeId)) {
+        expect(time.VesselPositionNum).toBe(blockOf(routeId, time) === toAlameda.block ? zalophusSlot : null);
+      }
+    }
+    expect(times('sfb-oa').some((time) => time.VesselPositionNum === zalophusSlot)).toBe(true);
+  });
+});

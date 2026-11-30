@@ -455,3 +455,29 @@ describe('schedule strings by block', () => {
     expect(times('sfb-oa').some((time) => time.VesselPositionNum === zalophusSlot)).toBe(true);
   });
 });
+
+describe('chained blocks', () => {
+  test('a feed without blocks is chained first in, first out after the turnaround', async () => {
+    const {chainBlocks} = await import('../src/systems/GtfsTimetableBuilder.js');
+    // Two boats, 25-minute crossings, 5-minute turnarounds: A leaves STG at 0, B leaves WHT at 0.
+    const rows = [
+      ['sif', 'day', null, 'STG', 0, 'WHT', 1500, 'a1'],
+      ['sif', 'day', null, 'WHT', 0, 'STG', 1500, 'b1'],
+      ['sif', 'day', null, 'STG', 1800, 'WHT', 3300, 'b2'],
+      ['sif', 'day', null, 'WHT', 1800, 'STG', 3300, 'a2'],
+      // A third boat enters at 2000 (none ready at WHT until 3600).
+      ['sif', 'day', null, 'WHT', 2000, 'STG', 3500, 'c1'],
+    ];
+    chainBlocks(rows, 300);
+    const block = (tripId) => rows.find((row) => row[7] === tripId)[2];
+    expect(block('a2')).toBe(block('a1'));
+    expect(block('b2')).toBe(block('b1'));
+    expect(new Set(rows.map((row) => row[2])).size).toBe(3);
+  });
+
+  test('Staten Island\'s weekday runs on five boats, its weekends on two', () => {
+    const blocks = (day) => new Set(sailingsOnDay(systemTimetables.sif, 'sif', day).map((sailing) => sailing.block)).size;
+    expect(blocks('2026-12-02')).toBe(5);
+    expect(blocks('2026-12-05')).toBe(2);
+  });
+});

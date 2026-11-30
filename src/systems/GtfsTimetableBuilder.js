@@ -26,6 +26,9 @@ export const systemFeeds = {
     source: 'https://data.cityofnewyork.us/d/b57i-ri22 (NYC DOT siferry-gtfs.zip)',
     routes: {'SIF': 'sif'},
     stops: {'stgeorge': 'STG', 'whitehall': 'WHT'},
+    // Its feed has no blocks: chain each arrival to the next departure from that dock after a 5-minute
+    // turnaround (the timetable's own: nearly every arrival has a departure 5 minutes later).
+    chainBlocks: {turnaroundSeconds: 300},
   },
   kff: {
     timeZone: 'America/Los_Angeles',
@@ -177,6 +180,38 @@ function isoDate(gtfsDate) {
 }
 
 /**
+ * Blocks (a boat's run for the day) for a feed without them, per service: each departure goes to the boat
+ * that has waited longest at its dock, ready a turnaround after arriving (first in, first out, as boats
+ * queue at the slips); with none ready, a boat enters service and starts a new block.
+ * @param {Array<Array>} rows - Timetable rows (block, index 2, is set where null).
+ * @param {number} turnaroundSeconds - Shortest turnaround.
+ */
+export function chainBlocks(rows, turnaroundSeconds) {
+  const byService = new Map();
+  for (const row of rows) {
+    if (!row[2]) (byService.get(row[1]) ?? byService.set(row[1], []).get(row[1])).push(row);
+  }
+  for (const [service, trips] of byService) {
+    trips.sort((first, second) => first[4] - second[4]);
+    // Boats at each dock: {block, readyAt}, in arrival order.
+    const waiting = new Map();
+    let count = 0;
+    for (const trip of trips) {
+      const [, , , from, departure, to, arrival] = trip;
+      const queue = waiting.get(from) ?? [];
+      const index = queue.findIndex((boat) => boat.readyAt <= departure);
+      const boat = index >= 0 ? queue.splice(index, 1)[0] : {block: `${service}-${++count}`};
+      waiting.set(from, queue);
+      trip[2] = boat.block;
+      const arriving = waiting.get(to) ?? [];
+      arriving.push({block: boat.block, readyAt: arrival + turnaroundSeconds});
+      arriving.sort((first, second) => first.readyAt - second.readyAt);
+      waiting.set(to, arriving);
+    }
+  }
+}
+
+/**
  * Build a system's timetable from its feed.
  * @param {string} systemId - A systemFeeds key.
  * @param {Function} readRows - (fileName, callback) reader (directoryReader or zipReader).
@@ -259,6 +294,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   }
   rows.sort((first, second) => first[0].localeCompare(second[0]) || first[4] - second[4] ||
     first[3].localeCompare(second[3]) || first[1].localeCompare(second[1]));
+  if (config.chainBlocks) chainBlocks(rows, config.chainBlocks.turnaroundSeconds);
 
   let feedVersion = null;
   let validFrom = null;

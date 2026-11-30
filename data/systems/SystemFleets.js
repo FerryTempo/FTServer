@@ -39,19 +39,20 @@ export const systemFleets = {
     {name: 'Admiral Pete', vesselId: 9210, slot: 3, feedId: 'AdmPete', routes: FOOT},
   ],
   // San Francisco Bay Ferry's 18 boats (sfbayferry.com/meet-our-fleet, 2026-11-30), named in 511's feed by their
-  // full names. The Short Hop's small water shuttle isn't one of them.
+  // full names. The Short Hop's small water shuttle isn't one of them. MMSIs (AIS, the backup to 511) where
+  // VesselFinder lists the boat as a passenger ship of its class's size (2026-11-30); the rest have none found.
   sfb: [
-    {name: 'Dorado', vesselId: 9301, slot: 1, routes: SFB},
+    {name: 'Dorado', mmsi: 368248520, vesselId: 9301, slot: 1, routes: SFB},
     {name: 'Delphinus', vesselId: 9302, slot: 2, routes: SFB},
-    {name: 'Karl', vesselId: 9303, slot: 3, routes: SFB},
-    {name: 'Zalophus', vesselId: 9304, slot: 4, routes: SFB},
-    {name: 'Pyxis', vesselId: 9305, slot: 5, routes: SFB},
+    {name: 'Karl', mmsi: 368395270, vesselId: 9303, slot: 3, routes: SFB},
+    {name: 'Zalophus', mmsi: 368434280, vesselId: 9304, slot: 4, routes: SFB},
+    {name: 'Pyxis', mmsi: 368053730, vesselId: 9305, slot: 5, routes: SFB},
     {name: 'Vela', vesselId: 9306, slot: 6, routes: SFB},
-    {name: 'Lyra', vesselId: 9307, slot: 7, routes: SFB},
-    {name: 'Hydrus', vesselId: 9308, slot: 8, routes: SFB},
-    {name: 'Cetus', vesselId: 9309, slot: 9, routes: SFB},
-    {name: 'Argo', vesselId: 9310, slot: 10, routes: SFB},
-    {name: 'Carina', vesselId: 9311, slot: 11, routes: SFB},
+    {name: 'Lyra', mmsi: 368088610, vesselId: 9307, slot: 7, routes: SFB},
+    {name: 'Hydrus', mmsi: 367765240, vesselId: 9308, slot: 8, routes: SFB},
+    {name: 'Cetus', mmsi: 367786010, vesselId: 9309, slot: 9, routes: SFB},
+    {name: 'Argo', mmsi: 368018070, vesselId: 9310, slot: 10, routes: SFB},
+    {name: 'Carina', mmsi: 368063440, vesselId: 9311, slot: 11, routes: SFB},
     {name: 'Gemini', vesselId: 9312, slot: 12, routes: SFB},
     {name: 'Pisces', vesselId: 9313, slot: 13, routes: SFB},
     {name: 'Taurus', vesselId: 9314, slot: 14, routes: SFB},

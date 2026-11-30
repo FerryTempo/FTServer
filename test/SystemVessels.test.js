@@ -411,3 +411,22 @@ describe('Golden Gate Ferry', () => {
     expect(['ggf-sa', 'ggf-ti', 'ggf-an']).toContain(boatRecord(buildSystemData(at('12:00')), 'Sonoma').OpRouteAbbrev[0]);
   });
 });
+
+describe('AIS with a feed trip', () => {
+  beforeEach(() => resetSystemState());
+
+  test('an AIS report keeps the trip the operator\'s feed gave the boat', () => {
+    const day = '2026-12-05';
+    const legsOn = (routeId) => sailingsOnDay(systemTimetables.sfb, routeId, day);
+    const toAlameda = legsOn('sfb-ala').find((sailing) => sailing.from === 'FBG' &&
+      legsOn('sfb-oa').some((leg) => leg.tripId === sailing.tripId));
+    const onward = legsOn('sfb-oa').find((sailing) => sailing.tripId === toAlameda.tripId);
+    const alameda = {lat: 37.79076, lon: -122.29398};
+    const now = onward.departure - 120;
+    // 511 gives Zalophus its trip; a newer AIS report (no trip) follows.
+    updatePositions('sfb', [{vehicleId: 'Zalophus', ...alameda, speed: 0, heading: 0, time: now - 60,
+      routeHint: ['sfb-oak', 'sfb-ala', 'sfb-oa'], tripId: toAlameda.tripId, source: 'feed'}]);
+    updatePositions('sfb', [{mmsi: 368434280, ...alameda, speed: 0, heading: 0, time: now, source: 'ais'}]);
+    expect(boatRecord(buildSystemData(now), 'Zalophus').OpRouteAbbrev).toEqual(['sfb-oa']);
+  });
+});

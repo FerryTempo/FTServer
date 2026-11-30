@@ -59,6 +59,10 @@ const DEAD_RECKONING_LIMIT = 0.95;
 const FEED_GRACE_SECONDS = 90;
 
 const latestPositions = {};
+// The trip and route each boat's operator feed last gave (San Francisco Bay Ferry's 511): carried onto AIS
+// positions, which have neither, for FEED_TRIP_SECONDS.
+const feedTrips = {};
+const FEED_TRIP_SECONDS = 5 * 60;
 // The operator's in-service flag by boat (King County's feed), whichever source the position is from.
 const operatorInService = {};
 const vesselState = {};
@@ -115,6 +119,10 @@ export function updatePositions(systemId, positions) {
     if (typeof position.inService === 'boolean') {
       operatorInService[boat.vesselId] = position.inService;
     }
+    if (position.source !== 'ais' && (position.tripId || position.routeHint)) {
+      feedTrips[boat.vesselId] = {tripId: position.tripId || null, routeHint: position.routeHint || null,
+        time: position.time};
+    }
     const previous = latestPositions[systemId][boat.vesselId];
     // AIS (to the second) outranks the operator's feed (to the minute): a feed position stamped a
     // minute later can be older, and would put a boat that has left back at the dock.
@@ -124,6 +132,15 @@ export function updatePositions(systemId, positions) {
       latestPositions[systemId][boat.vesselId] = {...position};
     }
   }
+}
+
+/** An AIS position with the trip and route the operator's feed gave the boat lately. */
+function withFeedTrip(position, vesselId) {
+  const feedTrip = feedTrips[vesselId];
+  if (!position || position.source !== 'ais' || !feedTrip || position.time - feedTrip.time > FEED_TRIP_SECONDS) {
+    return position;
+  }
+  return {...position, tripId: position.tripId ?? feedTrip.tripId, routeHint: position.routeHint ?? feedTrip.routeHint};
 }
 
 /**
@@ -269,7 +286,7 @@ export function buildSystemData(now) {
     // Each boat's place: docked where, on which route, moving or not.
     const boats = [];
     for (const boat of fleet) {
-      const position = latestPositions[systemId]?.[boat.vesselId];
+      const position = withFeedTrip(latestPositions[systemId]?.[boat.vesselId], boat.vesselId);
       const state = vesselState[boat.vesselId] ??= {};
       if (!position || now - position.time > STALE_SECONDS || operatorInService[boat.vesselId] === false) {
         continue;
@@ -596,7 +613,7 @@ export function importSystemState(state) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
+  for (const store of [latestPositions, feedTrips, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
     for (const key of Object.keys(store)) delete store[key];
   }
 }

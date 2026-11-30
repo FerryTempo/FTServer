@@ -10,7 +10,7 @@ import { systemRoutes } from '../data/systems/SystemRoutes.js';
 // Boats of other systems (src/systems): their positions go to the main thread as they come, not through
 // the WSF route assignment.
 const systemByMMSI = new Map(Object.entries(systemFleets)
-    .flatMap(([systemId, fleet]) => fleet.map((boat) => [String(boat.mmsi), systemId])));
+    .flatMap(([systemId, fleet]) => fleet.filter((boat) => boat.mmsi).map((boat) => [String(boat.mmsi), systemId])));
 
 /** A box around each other-system route, as getBoundingBoxes makes for WSF's. */
 function getSystemBoundingBoxes() {

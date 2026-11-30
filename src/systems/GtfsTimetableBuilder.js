@@ -25,6 +25,19 @@ export const systemFeeds = {
     routes: {'SIF': 'sif'},
     stops: {'stgeorge': 'STG', 'whitehall': 'WHT'},
   },
+  kff: {
+    timeZone: 'America/Los_Angeles',
+    // Kitsap Transit's feed, as Sound Transit's OneBusAway mirrors it (Kitsap posts it on Transitland, whose
+    // downloads need an account). Fast ferries 400-405 (one route per direction); foot ferries 500, 501.
+    url: 'https://gtfs.sound.obaweb.org/prod/20_gtfs.zip',
+    source: 'https://gtfs.sound.obaweb.org/prod/20_gtfs.zip (Kitsap Transit GTFS)',
+    routes: {
+      '400': 'kff-br', '403': 'kff-br', '401': 'kff-ki', '404': 'kff-ki', '402': 'kff-so', '405': 'kff-so',
+      '500': 'kff-po', '501': 'kff-an',
+    },
+    // The foot ferries' Bremerton dock (82) is beside the fast ferry dock (230): one terminal here.
+    stops: {'230': 'BFF', '82': 'BFF', '246': 'KFF', '969': 'SFF', '261': 'P50', '83': 'POR', '84': 'ANN'},
+  },
 };
 
 function parseCsvLine(line) {
@@ -137,7 +150,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   await readRows('trips.txt', (row) => {
     const route = config.routes[row.route_id];
     if (route) {
-      trips.set(row.trip_id, {route, service: row.service_id, block: row.block_id || null, stops: []});
+      trips.set(row.trip_id, {id: row.trip_id, route, service: row.service_id, block: row.block_id || null, stops: []});
     }
   });
   await readRows('stop_times.txt', (row) => {
@@ -185,7 +198,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
     if (!from?.terminal || !to?.terminal || from.terminal === to.terminal) {
       throw new Error(`${systemId}: trip with unmapped stops ${stops.map((stop) => stop.stopId).join(' > ')}`);
     }
-    rows.push([trip.route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival]);
+    rows.push([trip.route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival, trip.id]);
   }
   rows.sort((first, second) => first[0].localeCompare(second[0]) || first[4] - second[4] ||
     first[3].localeCompare(second[3]) || first[1].localeCompare(second[1]));
@@ -208,7 +221,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
     validFrom: validFrom || serviceDates[0],
     validThru: validThru || serviceDates[serviceDates.length - 1],
     services,
-    // [route, service, block, from terminal, departure seconds, to terminal, arrival seconds]; GTFS times
+    // [route, service, block, from terminal, departure seconds, to terminal, arrival seconds, trip ID]; GTFS times
     // (from the service day's noon minus 12 hours; may pass 24:00 for after-midnight sailings).
     trips: rows,
   };

@@ -251,7 +251,7 @@ describe('GtfsRealtimeAlerts', () => {
   const text = (string) => field(1, Buffer.concat([field(1, Buffer.from(string)), field(2, Buffer.from('en'))]));
 
   test('alerts naming a Water Taxi route reach that route while active', async () => {
-    const {decodeAlerts, activeAlertsByRoute} = await import('../src/systems/GtfsRealtimeAlerts.js');
+    const {decodeAlerts, activeAlertsByRoute} = await import('../src/systems/GtfsRealtime.js');
     const alert = Buffer.concat([
       field(1, Buffer.concat([field(1, 1000), field(2, 2000)])),
       field(5, field(2, Buffer.from('100337'))),
@@ -307,5 +307,42 @@ describe('SystemPass', () => {
     expect(wsf['sea-bi']).toEqual({boatData: {boat1: {}}});
     expect(wsf['sif']).toEqual({boatData: {boat5: {}}});
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('Kitsap', () => {
+  beforeEach(() => resetSystemState());
+  const seattle = 'America/Los_Angeles';
+  // Wednesday 2 December 2026.
+  const at = (hhmm) => {
+    const [hours, minutes] = hhmm.split(':').map(Number);
+    return gtfsInstant('2026-12-02', (hours * 3600) + (minutes * 60), seattle);
+  };
+  const BREMERTON = {lat: 47.561679, lon: -122.622932};
+
+  test('feed IDs find the boats; buses don\'t', async () => {
+    const {boatForFeedId, systemFleets} = await import('../data/systems/SystemFleets.js');
+    expect(boatForFeedId(systemFleets.kff, 'LdySwft').name).toBe('Lady Swift');
+    expect(boatForFeedId(systemFleets.kff, 'RP1').name).toBe('Rich Passage 1');
+    expect(boatForFeedId(systemFleets.kff, 'Cmdr').name).toBe('Commander');
+    expect(boatForFeedId(systemFleets.kff, '3530E')).toBeNull();
+  });
+
+  test('a boat reporting its trip is on that sailing and route', () => {
+    const sailings = sailingsOnDay(systemTimetables.kff, 'kff-br', '2026-12-02').filter((sailing) => sailing.from === 'BFF');
+    const second = sailings[1];
+    // Lady Swift at Bremerton reporting the second Bremerton sailing's trip: that sailing, though the
+    // first is still due.
+    updatePositions('kff', [{vehicleId: 'LdySwft', ...BREMERTON, speed: 0, heading: 0, time: sailings[0].departure - 600,
+      routeHint: 'kff-br', tripId: second.tripId, source: 'feed'}]);
+    const record = boatRecord(buildSystemData(sailings[0].departure - 600), 'Lady Swift');
+    expect(record).toMatchObject({OpRouteAbbrev: ['kff-br'], DepartingTerminalAbbrev: 'BFF', ArrivingTerminalAbbrev: 'P50'});
+    expect(getEpochSecondsFromWSDOT(record.ScheduledDeparture)).toBe(second.departure);
+  });
+
+  test('foot ferries keep to the foot routes', () => {
+    // Admiral Pete idle at Bremerton is on a foot route, never the fast ferry's.
+    updatePositions('kff', [{vehicleId: 'AdmPete', ...BREMERTON, speed: 0, heading: 0, time: at('12:00'), source: 'feed'}]);
+    expect(['kff-po', 'kff-an']).toContain(boatRecord(buildSystemData(at('12:00')), 'Admiral Pete').OpRouteAbbrev[0]);
   });
 });

@@ -97,9 +97,10 @@ vessels off duty. Provisional or incomplete `PortSailingLog` rows do not supply
 completed metrics. New fields also pass through the device-filtered route response
 and triangle leg dictionaries. This repository does not own client decoders.
 
-## Other ferry systems (King County Water Taxi, Staten Island Ferry)
+## Other ferry systems (King County Water Taxi, Staten Island Ferry, Kitsap Fast Ferries)
 
-Routes `kcwt-ws`, `kcwt-vi` and `sif` come from `src/systems`, not WSDOT, and are served like WSF's:
+Routes `kcwt-ws`, `kcwt-vi`, `sif` and Kitsap's `kff-br`, `kff-ki`, `kff-so` (fast) and `kff-po`, `kff-an` (foot)
+come from `src/systems`, not WSDOT, and are served like WSF's:
 
 - **Timetables:** built from each system's GTFS (`src/systems/GtfsTimetableBuilder.js`, feed URLs there).
   The server downloads and rebuilds them weekly (`TimetableRefresh.js`; saved under `STATE_DIR/systems`) and
@@ -108,6 +109,9 @@ Routes `kcwt-ws`, `kcwt-vi` and `sif` come from `src/systems`, not WSDOT, and ar
 - **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
   10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).
   The Water Taxis' AIS reports are a second source.
+  Kitsap's ferries from Kitsap Transit's GTFS-realtime vehicle positions (`KitsapFeed.js`): by name, every few
+  seconds, and in service with the GTFS trip they're on, which binds them to that sailing. Data under Kitsap
+  Transit's Developer User Agreement (non-commercial; no Kitsap logos with the data).
 - **Sailings:** neither system says which boat makes which sailing, so `SystemVessels.js` decides it:
   a boat at a terminal is on the next sailing no other boat can make sooner, and keeps it until it leaves.
   Spares laid up at a terminal are off duty until a sailing needs them.

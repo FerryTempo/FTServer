@@ -97,7 +97,7 @@ export function serviceRuns(service, isoDate) {
  * @param {object} timetable - A system timetable.
  * @param {string} routeId - Route.
  * @param {string} sailingDay - 'YYYY-MM-DD' (3:00 to 3:00 local).
- * @return {Array<object>} {from, to, departure, arrival, block} (epoch seconds).
+ * @return {Array<object>} {from, to, departure, arrival, block, tripId} (epoch seconds).
  */
 export function sailingsOnDay(timetable, routeId, sailingDay) {
   // Polled every few seconds for the same days: keep each day's list (a few hundred at most).
@@ -118,7 +118,7 @@ function computeSailingsOnDay(timetable, routeId, sailingDay) {
   const sailings = [];
   // Service dates around the day: GTFS days start at midnight, and times can pass 24:00.
   for (const serviceDate of [addDays(sailingDay, -1), sailingDay, addDays(sailingDay, 1)]) {
-    for (const [route, serviceId, block, from, departure, to, arrival] of timetable.trips) {
+    for (const [route, serviceId, block, from, departure, to, arrival, tripId] of timetable.trips) {
       if (route !== routeId || !serviceRuns(timetable.services[serviceId], serviceDate)) continue;
       const departureInstant = gtfsInstant(serviceDate, departure, timeZone);
       if (departureInstant < dayStart || departureInstant >= dayEnd) continue;
@@ -128,6 +128,7 @@ function computeSailingsOnDay(timetable, routeId, sailingDay) {
         departure: departureInstant,
         arrival: gtfsInstant(serviceDate, arrival, timeZone),
         block,
+        tripId: tripId ?? null,
       });
     }
   }

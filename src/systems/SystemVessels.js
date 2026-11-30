@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
-import {systemFleets} from '../../data/systems/SystemFleets.js';
+import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {addDays, localParts, sailingDayOf, sailingsOnDay, timetableCovers} from './SystemTimetable.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
@@ -106,7 +106,8 @@ export function updatePositions(systemId, positions) {
   const fleet = systemFleets[systemId] || [];
   latestPositions[systemId] ??= {};
   for (const position of positions) {
-    const boat = fleet.find((candidate) => String(candidate.mmsi) === String(position.mmsi));
+    const boat = (position.mmsi && fleet.find((candidate) => String(candidate.mmsi) === String(position.mmsi))) ||
+      (position.vehicleId ? boatForFeedId(fleet, position.vehicleId) : null);
     if (!boat || !Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
     if (typeof position.inService === 'boolean') {
       operatorInService[boat.vesselId] = position.inService;
@@ -151,9 +152,14 @@ function dockedTerminal(systemId, state, position) {
 }
 
 /** The route a boat is on: from its dock if only one route uses it, else the nearest path (sticky). */
-function routeFor(systemId, state, position, terminal, today) {
-  const routeIds = routeIdsOf(systemId);
+function routeFor(systemId, boat, state, position, terminal, today) {
+  const routeIds = routeIdsOf(systemId).filter((routeId) => !boat.routes || boat.routes.includes(routeId));
   const point = [position.lat, position.lon];
+  // A boat reporting the trip it's on (Kitsap's feed) is on that trip's route.
+  const hint = position.routeHint;
+  if (position.tripId && routeIds.includes(hint) && (!terminal || systemRoutes[hint].terminals.includes(terminal))) {
+    return hint;
+  }
   if (terminal) {
     const serving = routeIds.filter((routeId) => systemRoutes[routeId].terminals.includes(terminal));
     if (serving.length === 1) return serving[0];
@@ -193,9 +199,13 @@ function takenKey(routeId, terminal, sailingDay) {
  * there (or arriving) that can leave soonest; a spare only when none can leave within SPARE_SECONDS.
  * @return {Map} vesselId -> scheduled departure (epoch seconds).
  */
-function claimSailings(sailings, boats, now) {
+function claimSailings(allSailings, boats, now) {
   const claims = new Map();
-  const pool = boats.map((boat) => ({...boat}));
+  // A boat reporting the trip it's on (Kitsap's feed) has that sailing, whatever else.
+  const bound = boats.filter((boat) => boat.docked && boat.tripSailing);
+  for (const boat of bound) claims.set(boat.vesselId, boat.tripSailing);
+  const pool = boats.filter((boat) => !bound.includes(boat)).map((boat) => ({...boat}));
+  const sailings = allSailings.filter((sailing) => !bound.some((boat) => boat.tripSailing === sailing.departure));
   for (const sailing of sailings) {
     if (!pool.some((boat) => boat.docked)) break;
     // A boat keeps the sailing it was on until it leaves. A sailing already due otherwise goes only to a
@@ -253,7 +263,7 @@ export function buildSystemData(now) {
         continue;
       }
       const terminal = dockedTerminal(systemId, state, position);
-      const routeId = routeFor(systemId, state, position, terminal, today);
+      const routeId = routeFor(systemId, boat, state, position, terminal, today);
       if (!routeId) {
         continue;
       }
@@ -284,7 +294,10 @@ export function buildSystemData(now) {
           candidate.departure <= position.time + SAILING_EARLY_SECONDS)?.departure ?? null;
         const claimIsDue = state.claim && state.claim <= position.time + EARLY_LEAVE_SECONDS &&
           position.time <= state.claim + SAILING_LATE_SECONDS;
-        state.sailing = (claimIsDue ? state.claim : due) ?? next;
+        // The trip it reports (Kitsap's feed) settles it.
+        const tripDeparture = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
+          sailing.from === state.terminal)?.departure ?? null : null;
+        state.sailing = tripDeparture ?? (claimIsDue ? state.claim : due) ?? next;
         state.claim = null;
         if (state.sailing) {
           const key = takenKey(routeId, state.terminal, sailingDayOf(state.sailing, timetable.timeZone));
@@ -307,7 +320,9 @@ export function buildSystemData(now) {
         const candidates = boats.filter((entry) => entry.routeId === routeId).flatMap(({boat, state, position}) => {
           const active = Boolean(state.lastMoved) && now - state.lastMoved < ACTIVE_SECONDS;
           if (state.docked && state.terminal === terminal) {
-            return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince,
+            const tripSailing = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
+              sailing.from === terminal)?.departure ?? null : null;
+            return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince, tripSailing,
               previousClaim: state.claim, availableAt: Math.max(now, state.dockedSince + TURNAROUND_SECONDS)}];
           }
           if (!state.docked && state.terminal === otherTerminal(routeId, terminal)) {
@@ -417,7 +432,7 @@ export function deadReckoned(routeId, fromTerminal, position, now) {
 /**
  * A system's alerts from a GTFS-realtime feed.
  * @param {string} systemId - System.
- * @param {object} byRoute - Route ID -> [{title, text}] (GtfsRealtimeAlerts.activeAlertsByRoute).
+ * @param {object} byRoute - Route ID -> [{title, text}] (GtfsRealtime.activeAlertsByRoute).
  */
 export function updateFeedAlerts(systemId, byRoute) {
   feedAlerts[systemId] = byRoute;

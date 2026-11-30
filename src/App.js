@@ -70,8 +70,10 @@ import {
   updateFeedAlerts,
   updateSystemMessage,
 } from './systems/SystemVessels.js';
-import { activeAlertsByRoute, fetchAlerts } from './systems/GtfsRealtimeAlerts.js';
+import { activeAlertsByRoute, fetchAlerts, fetchVehiclePositions } from './systems/GtfsRealtime.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
+import { fetchKitsapPositions, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js';
+import { systemFeeds } from './systems/GtfsTimetableBuilder.js';
 import { mergeSystemPass } from './systems/SystemPass.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
@@ -1413,6 +1415,36 @@ const fetchMetroAlerts = () => {
 };
 fetchMetroAlerts();
 setInterval(fetchMetroAlerts, metroAlertsFetchInterval);
+
+// Kitsap Transit's ferries (src/systems/KitsapFeed.js): positions every 10 seconds, alerts every 5 minutes.
+let kitsapFetchInFlight = false;
+let kitsapFeedFailing = false;
+const fetchKitsapData = () => {
+  if (kitsapFetchInFlight) return;
+  kitsapFetchInFlight = true;
+  fetchKitsapPositions()
+      .then((positions) => {
+        updateSystemPositions('kff', positions);
+        if (kitsapFeedFailing) logger.info('Kitsap feed is back.');
+        kitsapFeedFailing = false;
+      })
+      .catch((error) => {
+        if (!kitsapFeedFailing) logger.error(`Kitsap feed is returning: ${error}`);
+        kitsapFeedFailing = true;
+      })
+      .finally(() => {
+        kitsapFetchInFlight = false;
+      });
+};
+fetchKitsapData();
+setInterval(fetchKitsapData, 10000);
+const fetchKitsapAlerts = () => {
+  fetchAlerts(KITSAP_ALERTS_URL)
+      .then((alerts) => updateFeedAlerts('kff', activeAlertsByRoute(alerts, systemFeeds.kff.routes, getCurrentEpochSeconds())))
+      .catch((error) => logger.error(`Kitsap alerts are returning: ${error}`));
+};
+fetchKitsapAlerts();
+setInterval(fetchKitsapAlerts, metroAlertsFetchInterval);
 
 logger.info(`Fetching Water Taxi data every ${kcwtFetchInterval / 1000} seconds.`);
 fetchKCWTData();

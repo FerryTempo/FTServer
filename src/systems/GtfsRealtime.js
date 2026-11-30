@@ -1,7 +1,6 @@
 /**
- * Service alerts from a GTFS-realtime feed (King County Metro's covers the Water Taxi routes), decoded
- * with a small protobuf reader for the few fields used: each alert's routes, active periods and English
- * header and description.
+ * GTFS-realtime feeds, decoded with a small protobuf reader for the few fields used: service alerts (King
+ * County Metro's for the Water Taxi, Kitsap Transit's) and vehicle positions (Kitsap Transit's ferries).
  */
 import fetch from 'node-fetch';
 
@@ -108,4 +107,47 @@ export async function fetchAlerts(url = METRO_ALERTS_URL) {
   const response = await fetch(url, {signal: AbortSignal.timeout(30000)});
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   return decodeAlerts(Buffer.from(await response.arrayBuffer()));
+}
+
+/** A float32 field's value (the reader returns fixed32 fields as unsigned integers). */
+function float32(value) {
+  if (value === undefined) return undefined;
+  const buffer = Buffer.alloc(4);
+  buffer.writeUInt32LE(value);
+  return buffer.readFloatLE(0);
+}
+
+/**
+ * Vehicle positions in a GTFS-realtime FeedMessage.
+ * @param {Buffer} feed - The protobuf.
+ * @return {Array<object>} {vehicleId, label, routeId, tripId, lat, lon, bearing, speedMps, time}.
+ */
+export function decodeVehiclePositions(feed) {
+  return (fields(feed).get(2) || []).flatMap((entityBuffer) => {
+    const vehicleBuffer = fields(entityBuffer).get(4)?.[0];
+    if (!vehicleBuffer) return [];
+    const vehicle = fields(vehicleBuffer);
+    const trip = vehicle.get(1) ? fields(vehicle.get(1)[0]) : new Map();
+    const position = vehicle.get(2) ? fields(vehicle.get(2)[0]) : null;
+    const descriptor = vehicle.get(8) ? fields(vehicle.get(8)[0]) : new Map();
+    if (!position) return [];
+    return [{
+      vehicleId: descriptor.get(1)?.[0]?.toString('utf8') || '',
+      label: descriptor.get(2)?.[0]?.toString('utf8') || '',
+      routeId: trip.get(5)?.[0]?.toString('utf8') || null,
+      tripId: trip.get(1)?.[0]?.toString('utf8') || null,
+      lat: float32(position.get(1)?.[0]),
+      lon: float32(position.get(2)?.[0]),
+      bearing: float32(position.get(3)?.[0]) ?? null,
+      speedMps: float32(position.get(5)?.[0]) ?? null,
+      time: vehicle.get(5)?.[0] || null,
+    }];
+  });
+}
+
+/** Fetch and decode a GTFS-realtime vehicle positions feed. */
+export async function fetchVehiclePositions(url) {
+  const response = await fetch(url, {signal: AbortSignal.timeout(20000)});
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return decodeVehiclePositions(Buffer.from(await response.arrayBuffer()));
 }

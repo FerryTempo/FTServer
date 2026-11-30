@@ -392,3 +392,22 @@ describe('laid-up boats', () => {
     expect(boatRecord(buildSystemData(at('09:01')), 'Karl')).toBeDefined();
   });
 });
+
+describe('Golden Gate Ferry', () => {
+  beforeEach(() => resetSystemState());
+
+  test('its triangle trips keep their San Francisco legs and drop the empty move between Marin docks', () => {
+    // 511's Golden Gate feed runs to 12 December 2026.
+    const day = '2026-12-05';
+    const tiburon = sailingsOnDay(systemTimetables.ggf, 'ggf-ti', day);
+    expect(tiburon.length).toBeGreaterThan(0);
+    expect(systemTimetables.ggf.trips.every((trip) => trip[3] === 'GGB' || trip[5] === 'GGB')).toBe(true);
+  });
+
+  test('an AIS report puts a boat on its class\'s routes', () => {
+    // Sonoma (a Spaulding boat) docked in San Francisco: on Sausalito, Tiburon or Angel Island, never Larkspur.
+    const gate = {lat: 37.796227, lon: -122.393095};
+    updatePositions('ggf', [{mmsi: 366969970, ...gate, speed: 0, heading: 0, time: at('12:00'), source: 'ais'}]);
+    expect(['ggf-sa', 'ggf-ti', 'ggf-an']).toContain(boatRecord(buildSystemData(at('12:00')), 'Sonoma').OpRouteAbbrev[0]);
+  });
+});

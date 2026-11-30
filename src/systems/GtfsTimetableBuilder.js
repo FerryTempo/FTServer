@@ -59,6 +59,18 @@ export const systemFeeds = {
       '7212': 'VJO', '7213': 'MAR', '7216': 'ALS', '7215': 'JLS',
     },
   },
+  ggf: {
+    timeZone: 'America/Los_Angeles',
+    // 511.org's copy of Golden Gate Ferry's feed (Golden Gate publishes no data licence; 511's agreement covers
+    // its copy). Its "Triangle Ferry" trips run passengers to Tiburon, then empty to Angel Island: legs between
+    // two Marin docks have no route and are skipped.
+    url: () => sf511Url('datafeeds', {operator_id: 'GF'}),
+    source: '511.org datafeeds, operator GF (Golden Gate Ferry)',
+    legs: true,
+    routes: {'LSSF': ['ggf-la'], 'SSSF': ['ggf-sa'], 'TBSF': ['ggf-ti'], 'AISF': ['ggf-an'],
+      'TRIA': ['ggf-ti', 'ggf-an', 'ggf-sa', 'ggf-la']},
+    stops: {'43008': 'GGB', '43000': 'GGB', '43004': 'LRK', '43003': 'SAU', '43007': 'TIB', '43002': 'ANG'},
+  },
 };
 
 /** The system's route between two terminals, for `legs` feeds. */

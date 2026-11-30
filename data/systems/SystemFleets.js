@@ -7,6 +7,8 @@
  */
 const FAST = ['kff-br', 'kff-ki', 'kff-so'];
 const FOOT = ['kff-po', 'kff-an'];
+const GGF_FAST = ['ggf-la'];
+const GGF_SPAULDING = ['ggf-sa', 'ggf-ti', 'ggf-an'];
 const SFB = ['sfb-oak', 'sfb-ala', 'sfb-oa', 'sfb-so', 'sfb-sa', 'sfb-vj', 'sfb-mi', 'sfb-hb', 'sfb-ri', 'sfb-se'];
 
 export const systemFleets = {
@@ -57,6 +59,18 @@ export const systemFleets = {
     {name: 'Peralta', vesselId: 9316, slot: 16, routes: SFB},
     {name: 'Intintoli', vesselId: 9317, slot: 17, routes: SFB},
     {name: 'Mare Island', vesselId: 9318, slot: 18, routes: SFB},
+  ],
+  // Golden Gate Ferry (goldengate.org/ferry/fleet-status, 2026-11-30): the high-speed catamarans on Larkspur, the
+  // Spaulding class on Sausalito, Tiburon and Angel Island. Positions from AIS only (it publishes none);
+  // MMSIs from Wikipedia and VesselFinder, checked 2026-11-30. Golden Gate was WSF's Chinook.
+  ggf: [
+    {name: 'Del Norte', vesselId: 9401, mmsi: 366990520, slot: 1, routes: GGF_FAST},
+    {name: 'Golden Gate', vesselId: 9402, mmsi: 366778450, slot: 2, routes: GGF_FAST},
+    {name: 'Mendocino', vesselId: 9403, mmsi: 366970020, slot: 3, routes: GGF_FAST},
+    {name: 'Napa', vesselId: 9404, mmsi: 366771550, slot: 4, routes: GGF_FAST},
+    {name: 'Marin', vesselId: 9405, mmsi: 366969980, slot: 1, routes: GGF_SPAULDING},
+    {name: 'San Francisco', vesselId: 9406, mmsi: 366963980, slot: 2, routes: GGF_SPAULDING},
+    {name: 'Sonoma', vesselId: 9407, mmsi: 366969970, slot: 3, routes: GGF_SPAULDING},
   ],
 };
 

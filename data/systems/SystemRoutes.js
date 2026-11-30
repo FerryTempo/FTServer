@@ -48,6 +48,18 @@ const terminals = {
     lat: 37.79195, lon: -122.27845},
   JLS: {label: 'Jack London Square', TerminalName: 'Jack London Square Short Hop Dock', TerminalAbbrev: 'JLS',
     TerminalID: 9311, lat: 37.79417, lon: -122.27773},
+  // Golden Gate Ferry. Its San Francisco gates (B and C) are one terminal, named apart from San Francisco Bay
+  // Ferry's gates E to G.
+  GGB: {label: 'San Francisco', TerminalName: 'SF Ferry Building Gates B-C', TerminalAbbrev: 'GGB', TerminalID: 9401,
+    lat: 37.796227, lon: -122.393095},
+  LRK: {label: 'Larkspur', TerminalName: 'Larkspur Ferry Terminal', TerminalAbbrev: 'LRK', TerminalID: 9402,
+    lat: 37.944712, lon: -122.508355},
+  SAU: {label: 'Sausalito', TerminalName: 'Sausalito Ferry Landing', TerminalAbbrev: 'SAU', TerminalID: 9403,
+    lat: 37.856166, lon: -122.477546},
+  TIB: {label: 'Tiburon', TerminalName: 'Tiburon Ferry Landing', TerminalAbbrev: 'TIB', TerminalID: 9404,
+    lat: 37.872732, lon: -122.455917},
+  ANG: {label: 'Angel Island', TerminalName: 'Angel Island Ferry Landing', TerminalAbbrev: 'ANG', TerminalID: 9405,
+    lat: 37.868518, lon: -122.434917},
 };
 
 /** Routes: west/north terminal first; path from it to the east/south terminal (Kitsap's from its GTFS shapes). */
@@ -291,6 +303,59 @@ export const systemRoutes = {
       [37.79196, -122.27846], [37.79417, -122.27773],
     ],
   },
+  'ggf-la': {
+    system: 'ggf',
+    timeZone: 'America/Los_Angeles',
+    routeName: 'Larkspur / San Francisco',
+    defaultCrossingSeconds: 2100,
+    maxBoatSlots: 3,
+    terminals: ['LRK', 'GGB'],
+    path: [
+      [37.944712, -122.508355], [37.938135, -122.495407], [37.930077, -122.474441], [37.924127, -122.464991],
+      [37.904186, -122.444329], [37.867317, -122.411615], [37.856306, -122.40555], [37.807138, -122.387419],
+      [37.801986, -122.387582], [37.795784, -122.392389],
+    ],
+  },
+  'ggf-sa': {
+    system: 'ggf',
+    timeZone: 'America/Los_Angeles',
+    routeName: 'Sausalito / San Francisco',
+    defaultCrossingSeconds: 1800,
+    maxBoatSlots: 2,
+    terminals: ['SAU', 'GGB'],
+    path: [
+      [37.856166, -122.477546], [37.855934, -122.472129], [37.85458, -122.468506], [37.834929, -122.427856],
+      [37.824775, -122.410178], [37.812156, -122.395325], [37.806602, -122.390392], [37.801483, -122.389491],
+      [37.795784, -122.392389],
+    ],
+  },
+  'ggf-ti': {
+    system: 'ggf',
+    timeZone: 'America/Los_Angeles',
+    routeName: 'Tiburon / San Francisco',
+    defaultCrossingSeconds: 1800,
+    maxBoatSlots: 2,
+    terminals: ['TIB', 'GGB'],
+    path: [
+      [37.872732, -122.455917], [37.871164, -122.453582], [37.868859, -122.45199], [37.856282, -122.449075],
+      [37.8464, -122.442768], [37.839179, -122.434266], [37.825335, -122.410532], [37.808621, -122.391536],
+      [37.805718, -122.389746], [37.802482, -122.38913], [37.795784, -122.392389],
+    ],
+  },
+  'ggf-an': {
+    system: 'ggf',
+    timeZone: 'America/Los_Angeles',
+    routeName: 'Angel Island / San Francisco',
+    defaultCrossingSeconds: 1800,
+    maxBoatSlots: 2,
+    terminals: ['ANG', 'GGB'],
+    path: [
+      [37.868518, -122.434917], [37.869194, -122.438049], [37.868904, -122.442166], [37.867377, -122.446245],
+      [37.865278, -122.448697], [37.860387, -122.450058], [37.853515, -122.447536], [37.84653, -122.442743],
+      [37.841723, -122.437413], [37.825245, -122.410104], [37.81007, -122.392618], [37.806887, -122.390096],
+      [37.802756, -122.388912], [37.79835, -122.390477], [37.796533, -122.393763],
+    ],
+  },
 };
 
 export const systemTerminals = terminals;
@@ -361,6 +426,7 @@ export const systemNames = {
   sif: 'Staten Island Ferry',
   kff: 'Kitsap Fast Ferries',
   sfb: 'San Francisco Bay Ferry',
+  ggf: 'Golden Gate Ferry',
 };
 
 /**

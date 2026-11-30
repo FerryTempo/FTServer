@@ -27,6 +27,10 @@ export const tideStations = {
   'richmond': {id: '9414863', label: 'Richmond', timeZone: PACIFIC},
   'mare-island': {id: '9415218', label: 'Mare Island', timeZone: PACIFIC},
   'oyster-point': {id: '9414392', label: 'Oyster Point Marina', timeZone: PACIFIC},
+  'corte-madera': {id: '9414874', label: 'Corte Madera Creek', timeZone: PACIFIC},
+  'sausalito': {id: '9414806', label: 'Sausalito', timeZone: PACIFIC},
+  'point-chauncey': {id: '9414837', label: 'Point Chauncey', timeZone: PACIFIC},
+  'angel-island': {id: '9414818', label: 'Angel Island, East Garrison', timeZone: PACIFIC},
 };
 
 /** Places by sky resource. */

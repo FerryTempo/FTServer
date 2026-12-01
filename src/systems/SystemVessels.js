@@ -14,7 +14,7 @@ import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {
-  addDays, lastDateOn, localParts, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
+  addDays, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
 } from './SystemTimetable.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
@@ -496,6 +496,30 @@ export function deadReckoned(routeId, fromTerminal, position, now) {
  */
 export function updateFeedAlerts(systemId, byRoute) {
   feedAlerts[systemId] = byRoute;
+}
+
+/**
+ * Add each port's PortScheduleRuns: today's and tomorrow's sailings from it, as [departure, run] (see
+ * runsOnDay). The app draws its schedule paths from these, so they need only the timetable. Which boat makes
+ * a sailing (VesselPosition) is separate, and known only once one is seen.
+ * @param {object} ferryTempoData - Processed route data.
+ * @param {number} now - Epoch seconds.
+ */
+export function applyScheduleRuns(ferryTempoData, now) {
+  for (const [systemId, timetable] of Object.entries(systemTimetables)) {
+    const routeIds = routeIdsOf(systemId);
+    const today = sailingDayOf(now, timetable.timeZone);
+    const days = [today, addDays(today, 1)].filter((day) => timetableCovers(timetable, day))
+        // Runs are numbered within a day: the next day's follow on, so a number is one run.
+        .map((day, index) => [runsOnDay(timetable, routeIds, day), index * 1000]);
+    for (const routeId of routeIds) {
+      for (const portData of Object.values(ferryTempoData[routeId]?.portData || {})) {
+        portData.PortScheduleRuns = days.flatMap(([runs, offset]) => runs[routeId]
+            .filter((sailing) => systemTerminals[sailing.from].TerminalID === portData.TerminalID)
+            .map((sailing) => [sailing.departure, offset + sailing.run]));
+      }
+    }
+  }
 }
 
 /**

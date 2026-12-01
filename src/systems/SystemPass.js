@@ -5,7 +5,7 @@
  * systems' routes keep their last good data.
  */
 import {systemRoutes} from '../../data/systems/SystemRoutes.js';
-import {applySystemAlerts, buildSystemData} from './SystemVessels.js';
+import {applyScheduleRuns, applySystemAlerts, buildSystemData} from './SystemVessels.js';
 
 let failing = false;
 
@@ -25,6 +25,7 @@ export function mergeSystemPass(ferryTempoData, previousData, now, processFerryD
     for (const routeId of Object.keys(systemRoutes)) {
       ferryTempoData[routeId] = systemData[routeId];
     }
+    applyScheduleRuns(ferryTempoData, now);
     applySystemAlerts(ferryTempoData);
     if (failing) logger.info('Other systems\' update is back.');
     failing = false;

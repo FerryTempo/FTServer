@@ -167,6 +167,32 @@ export function sailingsOnDay(timetable, routeId, sailingDay) {
 
 const sailingCache = new WeakMap();
 
+/**
+ * A day's schedule strings: each sailing's run, numbered from 1 on each route. A run is one boat's sailings
+ * back and forth on the route (its GTFS block), whichever boat that is. It ends where the block goes to
+ * another route or doesn't leave from where it arrived; a sailing without a block is a run of its own.
+ * @param {object} timetable - A system timetable.
+ * @param {Array<string>} routeIds - All its routes (blocks can serve several).
+ * @param {string} sailingDay - 'YYYY-MM-DD' (3:00 to 3:00 local).
+ * @return {object} Route ID -> its sailings (as sailingsOnDay) with `run`.
+ */
+export function runsOnDay(timetable, routeIds, sailingDay) {
+  const counts = {};
+  const lastOfBlock = new Map();
+  const runs = Object.fromEntries(routeIds.map((routeId) => [routeId, []]));
+  const sailings = routeIds
+      .flatMap((routeId) => sailingsOnDay(timetable, routeId, sailingDay).map((sailing) => ({...sailing, routeId})))
+      .sort((first, second) => first.departure - second.departure);
+  for (const {routeId, ...sailing} of sailings) {
+    const last = sailing.block ? lastOfBlock.get(sailing.block) : null;
+    const run = last?.routeId === routeId && last.to === sailing.from ?
+      last.run : counts[routeId] = (counts[routeId] || 0) + 1;
+    if (sailing.block) lastOfBlock.set(sailing.block, {routeId, to: sailing.to, run});
+    runs[routeId].push({...sailing, run});
+  }
+  return runs;
+}
+
 function computeSailingsOnDay(timetable, routeId, sailingDay) {
   const {timeZone} = timetable;
   const dayStart = gtfsInstant(sailingDay, SAILING_DAY_START_SECONDS, timeZone);

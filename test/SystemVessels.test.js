@@ -1,7 +1,8 @@
 import {
-  gtfsInstant, lastDateOn, localParts, sailingDayOf, sailingsOnDay, supersede, timetableCovers, timetableOn,
+  gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, supersede, timetableCovers, timetableOn,
 } from '../src/systems/SystemTimetable.js';
 import {
+  applyScheduleRuns,
   applySystemAlerts,
   buildSystemData,
   buildSystemReferenceSchedule,
@@ -13,7 +14,7 @@ import {
 import {parseKCWTFeed} from '../src/systems/KCWTFeed.js';
 import {prefersSaved, replaceTimetable} from '../src/systems/TimetableRefresh.js';
 import {getEpochSecondsFromWSDOT} from '../src/Utils.js';
-import {isWsfRoute} from '../data/systems/SystemRoutes.js';
+import {isWsfRoute, systemRoutes} from '../data/systems/SystemRoutes.js';
 
 const NY = 'America/New_York';
 const OLLIS = 368143050;
@@ -222,6 +223,66 @@ describe('SystemVessels', () => {
     expect(ferryTempoData['kcwt-vi'].RouteAlerts).toEqual([expect.objectContaining({
       Title: 'Water Taxi Alert', Text: 'Vashon sailings delayed 20 minutes', AffectedRouteIDs: ['kcwt-ws', 'kcwt-vi'],
     })]);
+  });
+});
+
+describe('Schedule runs', () => {
+  const routesOf = (systemId) => Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
+
+  test('every sailing on every route has a run whose sailings join up, with no boat seen', () => {
+    resetSystemState();
+    for (const [systemId, timetable] of Object.entries(systemTimetables)) {
+      for (const day of ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']) {
+        const runs = runsOnDay(timetable, routesOf(systemId), day);
+        for (const routeId of routesOf(systemId)) {
+          expect(runs[routeId]).toHaveLength(sailingsOnDay(timetable, routeId, day).length);
+          const last = {};
+          for (const sailing of runs[routeId]) {
+            expect(sailing.run).toBeGreaterThan(0);
+            if (last[sailing.run]) {
+              expect(last[sailing.run].to).toBe(sailing.from);
+              expect(sailing.departure).toBeGreaterThanOrEqual(last[sailing.run].arrival);
+            }
+            last[sailing.run] = sailing;
+          }
+        }
+      }
+    }
+  });
+
+  test('West Seattle\'s weekday is two unbroken strings, morning and afternoon', () => {
+    const {'kcwt-ws': sailings} = runsOnDay(systemTimetables.kcwt, routesOf('kcwt'), '2026-11-30');
+    expect(sailings).toHaveLength(34);
+    expect([1, 2].map((run) => sailings.filter((sailing) => sailing.run === run).length)).toEqual([12, 22]);
+  });
+
+  test('a run ends where its block goes to another route, and one without a block is its own', () => {
+    const row = (route, block, from, hour, to) => [route, 'daily', block, from, hour * 3600, to, (hour * 3600) + 600, null];
+    const runs = runsOnDay({
+      system: 'test', timeZone: NY, feedVersion: 'runs', validFrom: '2026-01-01', validThru: '2026-12-31',
+      services: {daily: {days: [1, 1, 1, 1, 1, 1, 1], start: '2026-01-01', end: '2026-12-31', add: [], remove: []}},
+      trips: [
+        row('r', 'x', 'A', 8, 'B'), row('r', 'x', 'B', 9, 'A'), row('s', 'x', 'A', 10, 'C'), row('s', 'x', 'C', 11, 'A'),
+        row('r', 'x', 'A', 12, 'B'), row('r', null, 'A', 13, 'B'), row('r', null, 'B', 14, 'A'),
+      ],
+    }, ['r', 's'], '2026-12-02');
+    expect(runs.r.map(({run}) => run)).toEqual([1, 1, 2, 3, 4]);
+    expect(runs.s.map(({run}) => run)).toEqual([1, 1]);
+  });
+
+  test('ports list today\'s and tomorrow\'s runs, whatever boats are seen', () => {
+    resetSystemState();
+    const portData = () => ({portWN: {TerminalID: 9001}, portES: {TerminalID: 9003}});
+    const data = {'kcwt-ws': {portData: portData()}, 'sea-bi': {portData: portData()}};
+    // Friday: Saturday's timetable follows.
+    const friday = gtfsInstant('2026-12-04', 6 * 3600, 'America/Los_Angeles');
+    applyScheduleRuns(data, friday);
+    const {portWN, portES} = data['kcwt-ws'].portData;
+    expect(portES.PortScheduleRuns[0]).toEqual([gtfsInstant('2026-12-04', (5 * 3600) + 3300, 'America/Los_Angeles'), 1]);
+    expect(portWN.PortScheduleRuns).toHaveLength(17 + 11);
+    expect(portES.PortScheduleRuns).toHaveLength(17 + 11);
+    expect(new Set(portES.PortScheduleRuns.map(([, run]) => run))).toEqual(new Set([1, 2, 1001]));
+    expect(data['sea-bi'].portData.portWN.PortScheduleRuns).toBeUndefined();
   });
 });
 

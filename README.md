@@ -106,6 +106,10 @@ come from `src/systems`, not WSDOT, and are served like WSF's:
   The server downloads and rebuilds them daily (`TimetableRefresh.js`; saved under `STATE_DIR/systems`), keeps the current one until
   a new one's first day (one missing a route waits until the current one ends), and logs when one runs out within 14 days. `data/systems/<system>-timetable.json` are the bundled fallbacks:
   `node scripts/build-system-timetables.js <kcm-gtfs-dir> <sif-gtfs-dir>` updates them.
+- **Schedule paths:** each port's `PortScheduleRuns` lists today's and tomorrow's sailings as `[departure, run]`.
+  A run is one boat's back-and-forth sailings on the route (its GTFS block; Staten Island's are chained from its
+  timetable). It comes from the timetable alone, so it's there before any boat is. `VesselPosition` names the
+  boat making a sailing, once one is seen. WSF routes don't have it.
 - **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
   10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).
   The Water Taxis' AIS reports are a second source.

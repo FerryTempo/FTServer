@@ -97,15 +97,19 @@ vessels off duty. Provisional or incomplete `PortSailingLog` rows do not supply
 completed metrics. New fields also pass through the device-filtered route response
 and triangle leg dictionaries. This repository does not own client decoders.
 
-## Other ferry systems (King County Water Taxi, Staten Island Ferry, Kitsap Fast Ferries)
+## Other ferry systems
 
-Routes `kcwt-ws`, `kcwt-vi`, `sif` and Kitsap's `kff-br`, `kff-ki`, `kff-so` (fast) and `kff-po`, `kff-an` (foot)
-come from `src/systems`, not WSDOT, and are served like WSF's:
+King County Water Taxi (`kcwt-…`), Staten Island Ferry (`sif`), Kitsap Fast Ferries (`kff-…`, with its foot
+ferries), San Francisco Bay Ferry (`sfb-…`) and Golden Gate Ferry (`ggf-…`) come from `src/systems`, not WSDOT,
+and are served like WSF's. Their routes are in `data/systems/SystemRoutes.js`, their boats in `SystemFleets.js`.
+`test/SystemRegistry.test.js` checks every one. To add one, use the app repository's `add-ferry-system` skill.
+
 
 - **Timetables:** built from each system's GTFS (`src/systems/GtfsTimetableBuilder.js`, feed URLs there).
   The server downloads and rebuilds them daily (`TimetableRefresh.js`; saved under `STATE_DIR/systems`), keeps the current one until
-  a new one's first day (one missing a route waits until the current one ends), and logs when one runs out within 14 days. `data/systems/<system>-timetable.json` are the bundled fallbacks:
-  `node scripts/build-system-timetables.js <kcm-gtfs-dir> <sif-gtfs-dir>` updates them.
+  a new one's first day (one missing a route waits until the current one ends), and logs when one runs out within 14 days. A trip with several stops is a sailing per leg, and a leg no route
+  serves is skipped. `data/systems/<system>-timetable.json` are the bundled fallbacks:
+  `node scripts/build-system-timetables.js <system>=<gtfs-dir> ...` updates them.
 - **Schedule paths:** each port's `PortScheduleRuns` lists today's and tomorrow's sailings as `[departure, run]`.
   A run is one boat's back-and-forth sailings on the route (its GTFS block; Staten Island's are chained from its
   timetable). It comes from the timetable alone, so it's there before any boat is. `VesselPosition` names the
@@ -116,15 +120,17 @@ come from `src/systems`, not WSDOT, and are served like WSF's:
   Kitsap's ferries from Kitsap Transit's GTFS-realtime vehicle positions (`KitsapFeed.js`): by name, every few
   seconds, and in service with the GTFS trip they're on, which binds them to that sailing. Data under Kitsap
   Transit's Developer User Agreement (non-commercial; no Kitsap logos with the data).
-- **Sailings:** neither system says which boat makes which sailing, so `SystemVessels.js` decides it:
+  San Francisco Bay Ferry's from 511 (`SF511.js`; needs `SF511_API_KEY`), with AIS as a second source for some
+  boats. Golden Gate Ferry's from AIS only. Both timetables come from 511, which must be credited in the app.
+- **Sailings:** where a feed doesn't give a boat's trip, `SystemVessels.js` decides which sailing it makes:
   a boat at a terminal is on the next sailing no other boat can make sooner, and keeps it until it leaves.
   Spares laid up at a terminal are off duty until a sailing needs them.
 - The results are WSDOT-shaped vessel records and schedules, processed by `FerryTempo.js` in their own pass
   after WSF's (`SystemPass.js`: a failure there leaves WSF's update untouched and keeps the systems' last data), so
   delays, sailing logs, ETAs, pings and Live Activities work the same. WSF-only code (WSDOT requests, the WSF
   AIS route assignment) skips these routes (`isWsfRoute`).
-- **Alerts:** the Water Taxi's operator message (when not routine) is a route alert. Staten Island publishes
-  none.
+- **Alerts:** the Water Taxi's operator message (when not routine) and Metro's, Kitsap's and San Francisco Bay
+  Ferry's GTFS-realtime alerts are route alerts. Staten Island and Golden Gate have no feed.
 - Sailing days still turn at 3:00 Pacific for every route (the logs share one day): Staten Island's day
   resets at 6:00 Eastern.
 

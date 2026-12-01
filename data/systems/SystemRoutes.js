@@ -38,7 +38,7 @@ const terminals = {
     lat: 37.7366, lon: -122.25692},
   RCH: {label: 'Richmond', TerminalName: 'Richmond Ferry Terminal', TerminalAbbrev: 'RCH', TerminalID: 9306,
     lat: 37.90951, lon: -122.35925},
-  SPL: {label: 'Seaplane', TerminalName: 'Alameda Seaplane Lagoon', TerminalAbbrev: 'SPL', TerminalID: 9307,
+  SPL: {label: 'Alameda Seaplane', TerminalName: 'Alameda Seaplane Lagoon', TerminalAbbrev: 'SPL', TerminalID: 9307,
     lat: 37.77717, lon: -122.29832},
   VJO: {label: 'Vallejo', TerminalName: 'Vallejo Ferry Terminal', TerminalAbbrev: 'VJO', TerminalID: 9308,
     lat: 38.10012, lon: -122.26263},

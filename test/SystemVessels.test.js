@@ -226,6 +226,44 @@ describe('SystemVessels', () => {
   });
 });
 
+describe('Reference schedules by date', () => {
+  const pacific = (day, hours = 12) => gtfsInstant(day, hours * 3600, 'America/Los_Angeles');
+  const localDay = (departure) => sailingDayOf(departure, 'America/Los_Angeles');
+  const daysOf = (departures) => [...new Set(departures.map(localDay))];
+
+  test('San Francisco Bay Ferry has no sailings on Christmas or New Year\'s Day', () => {
+    // Weekend boats from San Francisco call at Alameda first: only Oakland's are direct.
+    const {DatedDepartures: {OAK}} = buildSystemReferenceSchedule('sfb-oak', pacific('2026-12-20'));
+    const {DatedDepartures: {RCH, FBG}} = buildSystemReferenceSchedule('sfb-ri', pacific('2026-12-20'));
+    for (const departures of [OAK, RCH, FBG]) {
+      expect(daysOf(departures)).toContain('2026-12-24');
+      expect(daysOf(departures)).not.toContain('2026-12-25');
+      expect(daysOf(departures)).toContain('2026-12-26');
+      expect(daysOf(departures)).not.toContain('2027-01-01');
+      expect(daysOf(departures)).toContain('2027-01-02');
+    }
+  });
+
+  test('the Alameda Short Hop has no Mondays, and its Friday times are the weekend\'s', () => {
+    const {DatedDepartures: {ALS}} = buildSystemReferenceSchedule('sfb-sh', pacific('2026-12-02'));
+    const timesOn = (day) => ALS.filter((departure) => localDay(departure) === day)
+        .map((departure) => localParts(departure, 'America/Los_Angeles').seconds);
+    expect(timesOn('2026-12-07')).toEqual([]);
+    expect(timesOn('2026-12-04')).toEqual(timesOn('2026-12-05'));
+    expect(timesOn('2026-12-04')).not.toEqual(timesOn('2026-12-03'));
+  });
+
+  test('a holiday isn\'t the usual weekday', () => {
+    // Friday, December 25: the West Seattle Water Taxi runs its Sunday schedule.
+    const timesOn = (day) => sailingsOnDay(systemTimetables.kcwt, 'kcwt-ws', day).length;
+    expect(timesOn('2026-12-25')).toBeLessThan(timesOn('2026-12-24'));
+    const groups = (day) => buildSystemReferenceSchedule('kcwt-ws', pacific(day)).SailingGroups
+        .filter((group) => group.DayOpDescription === 'Weekdays').map((group) => group.Journs.length);
+    expect(groups('2026-12-25')).toEqual([17, 17]);
+    expect(groups('2026-12-25')).toEqual(groups('2026-12-01'));
+  });
+});
+
 describe('Schedule runs', () => {
   const routesOf = (systemId) => Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
 

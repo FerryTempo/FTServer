@@ -114,6 +114,9 @@ and are served like WSF's. Their routes are in `data/systems/SystemRoutes.js`, t
   A run is one boat's back-and-forth sailings on the route (its GTFS block; Staten Island's are chained from its
   timetable). It comes from the timetable alone, so it's there before any boat is. `VesselPosition` names the
   boat making a sailing, once one is seen. WSF routes don't have it.
+- **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
+  has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
+  odd weekdays, days without service). WSF's doesn't have it.
 - **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
   10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).
   The Water Taxis' AIS reports are a second source.

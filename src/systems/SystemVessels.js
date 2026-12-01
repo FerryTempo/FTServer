@@ -14,7 +14,7 @@ import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {
-  addDays, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
+  addDays, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
 } from './SystemTimetable.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
@@ -553,21 +553,38 @@ function timeDisplay(epochSeconds, timeZone) {
   return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`;
 }
 
-/** The first sailing day from `from` (up to 3 weeks on) whose weekday passes `test` and has sailings. */
-function sampleDay(timetable, routeId, from, test) {
-  for (let offset = 0; offset < 21; offset++) {
-    const day = addDays(from, offset);
+const REFERENCE_DAYS = 28;
+// How far ahead the app has exact departures (it keeps them, for when it's offline).
+const DATED_DAYS = 14;
+
+/**
+ * A usual sailing day whose weekday passes `test`: of those ahead (4 weeks) with sailings, the first with the
+ * commonest times, so a holiday's schedule doesn't stand for the rest. Days of the timetable in use come
+ * first, then those of one waiting.
+ */
+function usualDay(timetable, routeId, from, test) {
+  const days = Array.from({length: REFERENCE_DAYS}, (_, offset) => addDays(from, offset)).filter((day) => {
     const weekday = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
-    if (test(weekday) && timetableCovers(timetable, day) && sailingsOnDay(timetable, routeId, day).length) {
-      return day;
-    }
+    return test(weekday) && timetableCovers(timetable, day) && sailingsOnDay(timetable, routeId, day).length > 0;
+  });
+  const last = lastDateOn(timetable, from);
+  const inUse = days.filter((day) => day <= last);
+  const byTimes = new Map();
+  for (const day of inUse.length ? inUse : days) {
+    const start = gtfsInstant(day, 0, timetable.timeZone);
+    const times = sailingsOnDay(timetable, routeId, day)
+        .map((sailing) => `${sailing.from} ${sailing.departure - start}`).join();
+    byTimes.set(times, [...(byTimes.get(times) || []), day]);
   }
-  return null;
+  // A stable sort: the earliest wins a tie.
+  return [...byTimes.values()].sort((first, second) => second.length - first.length)[0]?.[0] ?? null;
 }
 
 /**
  * A route's reference schedule in the shape /api/v1/route/:id/reference-schedule serves for WSF: a weekday
- * and a weekend timetable per direction ("Daily" when they're the same), from the next such days.
+ * and a weekend timetable per direction ("Daily" when they're the same), from a usual such day. Those are only
+ * typical, so DatedDepartures gives each port's exact departures for the next 14 sailing days, by terminal:
+ * a day without any has no sailings (or no published timetable). The app shows days from it. WSF has none.
  * @param {string} routeId - System route.
  * @param {number} now - Epoch seconds.
  * @return {object|null} The schedule, or null for a WSF route.
@@ -577,9 +594,12 @@ export function buildSystemReferenceSchedule(routeId, now) {
   if (!route) return null;
   const timetable = systemTimetables[route.system];
   const today = sailingDayOf(now, timetable.timeZone);
-  const weekday = sampleDay(timetable, routeId, today, (day) => day < 5);
-  const weekend = sampleDay(timetable, routeId, today, (day) => day === 5) ||
-    sampleDay(timetable, routeId, today, (day) => day === 6);
+  const weekday = usualDay(timetable, routeId, today, (day) => day < 5);
+  const weekend = usualDay(timetable, routeId, today, (day) => day === 5) ||
+    usualDay(timetable, routeId, today, (day) => day === 6);
+  const dated = Array.from({length: DATED_DAYS}, (_, offset) => addDays(today, offset))
+      .filter((day) => timetableCovers(timetable, day))
+      .flatMap((day) => sailingsOnDay(timetable, routeId, day));
   const times = (day, from) => day ?
     sailingsOnDay(timetable, routeId, day).filter((sailing) => sailing.from === from)
         .map((sailing) => timeDisplay(sailing.departure, timetable.timeZone)) :
@@ -616,6 +636,10 @@ export function buildSystemReferenceSchedule(routeId, now) {
     Source: inUse.source,
     FeedVersion: inUse.feedVersion,
     SailingGroups: groups,
+    DatedDepartures: Object.fromEntries(route.terminals.map((from) => [
+      from,
+      dated.filter((sailing) => sailing.from === from).map((sailing) => sailing.departure),
+    ])),
   };
 }
 

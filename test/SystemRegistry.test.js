@@ -6,7 +6,7 @@ import routeFTData from '../data/RouteFTData.js';
 import routePositionData from '../data/RoutePositionData.js';
 import {skyPlaces, tideStations} from '../src/environment/EnvironmentData.js';
 import {systemFeeds} from '../src/systems/GtfsTimetableBuilder.js';
-import {addDays, runsOnDay, sailingsOnDay} from '../src/systems/SystemTimetable.js';
+import {addDays, gtfsInstant, runsOnDay, sailingsOnDay} from '../src/systems/SystemTimetable.js';
 import {
   applyScheduleRuns, buildSystemData, buildSystemReferenceSchedule, resetSystemState, systemTimetables,
 } from '../src/systems/SystemVessels.js';
@@ -132,6 +132,20 @@ describe.each(systemIds)('%s with no boat seen', (systemId) => {
         const times = schedules[routeId].TerminalCombos.find((combo) => combo.DepartingTerminalID === port.TerminalID).Times;
         const listed = port.PortScheduleRuns.map(([departure]) => `/Date(${departure * 1000}-0000)/`);
         for (const {DepartingTime} of times) expect(listed).toContain(DepartingTime);
+      }
+    }
+  });
+
+  test('its reference schedule has the exact departures of every day ahead, and none after it runs out', () => {
+    const ahead = days.slice(5);
+    const noon = gtfsInstant(ahead[0], 12 * 3600, timetable.timeZone);
+    for (const routeId of routeIds) {
+      const {DatedDepartures} = buildSystemReferenceSchedule(routeId, noon);
+      expect(Object.keys(DatedDepartures)).toEqual(systemRoutes[routeId].terminals);
+      for (const terminal of systemRoutes[routeId].terminals) {
+        const expected = [...ahead, timetable.validThru].flatMap((day) => sailingsOnDay(timetable, routeId, day))
+            .filter((sailing) => sailing.from === terminal).map((sailing) => sailing.departure);
+        expect(DatedDepartures[terminal]).toEqual(expected);
       }
     }
   });

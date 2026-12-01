@@ -147,7 +147,7 @@ gap-free successor, its update rejected or failing twice in a row, a route with 
 during an hour or more of sailings, or `SF511_API_KEY` not set. Other tasks are in `data/MaintenanceTasks.js`;
 remove each when it's done. The page and the file are public, so keep them free of private details.
 
-A daily scheduled task in the Claude app reads the list, looks into it and reports; dated items are highlighted
+A scheduled task in the Claude app reads the list, looks into it and reports; dated items are highlighted
 from 3 days before.
 
 ## Push notifications

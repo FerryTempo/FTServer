@@ -1,7 +1,7 @@
 /**
  * What needs the owner's attention: problems the server can see (other systems' timetables, keys and live
  * boats), which clear themselves, and data/MaintenanceTasks.js. Shown on the public home page, so items
- * hold no keys, error text or private details. A daily scheduled task in the Claude app reads it.
+ * hold no keys, error text or private details. A scheduled task in the Claude app reads it.
  */
 import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
 import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';

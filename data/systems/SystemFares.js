@@ -58,7 +58,8 @@ const bayFerry = (feedRoute, price) => ({
   checked: CHECKED,
   feed: {[feedRoute]: price},
   groups: [{title: 'One Way', items: [['Listed Fare', price]]}],
-  note: '511 lists one fare for this route. Others may apply, by rider and how you pay: see San Francisco Bay Ferry.',
+  note: '511 lists one fare for this route. Others may apply, by rider and how you pay: see San Francisco Bay Ferry. ' +
+    'Data provided by 511.org.',
 });
 const TWO_PRICES = '511 has both its route\'s fare and a lower one within its zone, and doesn\'t say which applies.';
 

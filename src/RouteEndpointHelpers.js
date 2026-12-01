@@ -1,7 +1,7 @@
 import routeFTData from '../data/RouteFTData.js';
 import routeGroupData from '../data/RouteGroupData.js';
 import routePositionData from '../data/RoutePositionData.js';
-import {routeSystemId, systemNames} from '../data/systems/SystemRoutes.js';
+import {routeSystemId, systemNames, systemStates} from '../data/systems/SystemRoutes.js';
 
 /**
  * The device view of route data: only the fields FerryClock firmware reads.
@@ -171,10 +171,10 @@ export function getDebugRouteLinks() {
 }
 
 /**
- * The index page's route sections, one per system: its route links, and the sailing anomalies on its
- * routes (newest first).
+ * The index page's route sections, one per system, in the app's order (systemNames): its route links, and the
+ * sailing anomalies on its routes (newest first). `stateHeading` is set on each state's first section.
  * @param {Array<object>} sailingAnomalies - Recorded anomalies.
- * @return {Array<object>} {systemId, title, anchor, routeLinks, anomalies}.
+ * @return {Array<object>} {systemId, state, stateHeading, title, anchor, routeLinks, anomalies}.
  */
 export function getDebugRouteSections(sailingAnomalies = []) {
   const links = getDebugRouteLinks();
@@ -183,10 +183,13 @@ export function getDebugRouteSections(sailingAnomalies = []) {
     const routeIds = new Set(routeLinks.flatMap((link) => [link.routeId, ...(link.legs || []).map((leg) => leg.routeId)]));
     return {
       systemId,
+      state: systemStates[systemId],
       title: `Routes: ${name}`,
       anchor: `route-anomalies-${systemId}`,
       routeLinks,
       anomalies: sailingAnomalies.filter((anomaly) => routeIds.has(anomaly.routeAbbreviation)),
     };
-  }).filter((section) => section.routeLinks.length > 0);
+  }).filter((section) => section.routeLinks.length > 0)
+      .map((section, index, sections) => ({...section,
+        stateHeading: section.state === sections[index - 1]?.state ? null : section.state}));
 }

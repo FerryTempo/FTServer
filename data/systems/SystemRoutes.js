@@ -89,19 +89,6 @@ export const systemRoutes = {
       [47.601131, -122.338928], [47.601166, -122.33886],
     ],
   },
-  'sif': {
-    system: 'sif',
-    timeZone: 'America/New_York',
-    routeName: 'St. George / Whitehall',
-    defaultCrossingSeconds: 1500,
-    maxBoatSlots: 7,
-    terminals: ['STG', 'WHT'],
-    path: [
-      [40.644165, -74.072235], [40.645058, -74.070122], [40.645466, -74.069527],
-      [40.68565, -74.032486], [40.698242, -74.013351], [40.698658, -74.012802],
-      [40.699074, -74.01265], [40.700478, -74.012962],
-    ],
-  },
   'kff-br': {
     system: 'kff',
     timeZone: 'America/Los_Angeles',
@@ -356,6 +343,19 @@ export const systemRoutes = {
       [37.802756, -122.388912], [37.79835, -122.390477], [37.796533, -122.393763],
     ],
   },
+  'sif': {
+    system: 'sif',
+    timeZone: 'America/New_York',
+    routeName: 'St. George / Whitehall',
+    defaultCrossingSeconds: 1500,
+    maxBoatSlots: 7,
+    terminals: ['STG', 'WHT'],
+    path: [
+      [40.644165, -74.072235], [40.645058, -74.070122], [40.645466, -74.069527],
+      [40.68565, -74.032486], [40.698242, -74.013351], [40.698658, -74.012802],
+      [40.699074, -74.01265], [40.700478, -74.012962],
+    ],
+  },
 };
 
 export const systemTerminals = terminals;
@@ -419,20 +419,27 @@ export function routeTimeZone(routeId) {
   return systemRoutes[routeId]?.timeZone || 'America/Los_Angeles';
 }
 
-/** Each system's name on the server's pages (WSF's short name, the others' operators' official names). */
+/**
+ * Each system's name on the server's pages (WSF's short name, the others' operators' official names), in the
+ * app's order (FerrySystems.all), grouped by state. Every other list of systems, and the routes above, follow it
+ * (test/SystemRegistry.test.js; the app repository's check_system.py compares them with the app).
+ */
 export const systemNames = {
   wsf: 'WSF',
   kcwt: 'King County Water Taxi',
-  sif: 'Staten Island Ferry',
   kff: 'Kitsap Fast Ferries',
   sfb: 'San Francisco Bay Ferry',
   ggf: 'Golden Gate Ferry',
+  sif: 'Staten Island Ferry',
 };
+
+/** Each system's state, as in the app. */
+export const systemStates = {wsf: 'WA', kcwt: 'WA', kff: 'WA', sfb: 'CA', ggf: 'CA', sif: 'NY'};
 
 /**
  * The system a route belongs to.
  * @param {string} routeId - Route abbreviation (or WSF route group).
- * @return {string} 'wsf', 'kcwt' or 'sif'.
+ * @return {string} Its ID in systemNames.
  */
 export function routeSystemId(routeId) {
   return systemRoutes[routeId]?.system || 'wsf';

@@ -2,7 +2,7 @@ import {serviceChanges} from '../data/systems/ServiceChanges.js';
 import {systemFares} from '../data/systems/SystemFares.js';
 import {systemFleets} from '../data/systems/SystemFleets.js';
 import {
-  systemNames, systemRouteFTData, systemRoutePositionData, systemRoutes, systemTerminals,
+  systemNames, systemRouteFTData, systemRoutePositionData, systemRoutes, systemStates, systemTerminals,
 } from '../data/systems/SystemRoutes.js';
 import routeFTData from '../data/RouteFTData.js';
 import routePositionData from '../data/RoutePositionData.js';
@@ -43,6 +43,22 @@ describe('Every system', () => {
       expect(routeFTData[routeId]).toEqual(systemRouteFTData[routeId]);
       expect(routePositionData[routeId]).toEqual(systemRoutePositionData[routeId]);
     }
+  });
+
+  test('is in the app\'s order everywhere, grouped by state', () => {
+    const order = Object.keys(systemNames);
+    expect(Object.keys(systemStates)).toEqual(order);
+    const states = order.map((systemId) => systemStates[systemId]);
+    for (const state of states) expect(state).toMatch(/^[A-Z]{2}$/);
+    // A state seen again after another one isn't grouped.
+    expect(duplicates(states.filter((state, index) => state !== states[index - 1]))).toEqual([]);
+    const others = order.filter((systemId) => systemId !== 'wsf');
+    expect(systemIds).toEqual(others);
+    expect(Object.keys(systemFeeds)).toEqual(others);
+    expect(Object.keys(systemRoutes)).toEqual(others.flatMap(routesOf));
+    const routeSystems = Object.keys(routeFTData).map((routeId) => systemRoutes[routeId]?.system || 'wsf');
+    expect([...new Set(routeSystems)]).toEqual(order);
+    expect(Object.keys(routeFTData).filter((routeId) => systemRoutes[routeId])).toEqual(Object.keys(systemRoutes));
   });
 
   test('has terminals of its own, apart from WSF\'s by ID, abbreviation and name', () => {

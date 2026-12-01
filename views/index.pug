@@ -56,7 +56,9 @@ html(lang='en')
             li
                 a(href="/debug/devices" class="secondary") /debug/devices
         each section in routeSections
-            h2= section.title
+            if section.stateHeading
+                h2 — #{section.stateHeading} —
+            h3= section.title
             ul
                 each routeLink in section.routeLinks
                     li
@@ -83,7 +85,7 @@ html(lang='en')
                                         a(href="#" + section.anchor class="anomaly") Route anomalies: #{routeAnomalySummary[routeLink.routeId].count}
                                     else
                                         span(class="muted") Route anomalies: none
-            h3(id=section.anchor) Route Anomalies
+            h4(id=section.anchor) Route Anomalies
             if section.anomalies.length
                 table
                     thead

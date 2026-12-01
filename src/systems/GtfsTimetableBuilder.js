@@ -19,17 +19,6 @@ export const systemFeeds = {
     routes: {'100336': 'kcwt-ws', '100337': 'kcwt-vi'},
     stops: {'1907': 'P50', '1889': 'P50', '99997': 'SCR', '99908': 'VSH'},
   },
-  sif: {
-    timeZone: 'America/New_York',
-    // NYC Open Data's copy of NYC DOT's feed: nyc.gov's own link refuses scripted downloads.
-    url: 'https://data.cityofnewyork.us/api/views/b57i-ri22/files/7afb9c83-b214-4da7-8242-c178132e6d0f?download=true&filename=siferry-gtfs.zip',
-    source: 'https://data.cityofnewyork.us/d/b57i-ri22 (NYC DOT siferry-gtfs.zip)',
-    routes: {'SIF': 'sif'},
-    stops: {'stgeorge': 'STG', 'whitehall': 'WHT'},
-    // Its feed has no blocks: chain each arrival to the next departure from that dock after a 5-minute
-    // turnaround (the timetable's own: nearly every arrival has a departure 5 minutes later).
-    chainBlocks: {turnaroundSeconds: 300},
-  },
   kff: {
     timeZone: 'America/Los_Angeles',
     // Kitsap Transit's feed, as Sound Transit's OneBusAway mirrors it (Kitsap posts it on Transitland, whose
@@ -71,6 +60,17 @@ export const systemFeeds = {
     routes: {'LSSF': ['ggf-la'], 'SSSF': ['ggf-sa'], 'TBSF': ['ggf-ti'], 'AISF': ['ggf-an'],
       'TRIA': ['ggf-ti', 'ggf-an', 'ggf-sa', 'ggf-la']},
     stops: {'43008': 'GGB', '43000': 'GGB', '43004': 'LRK', '43003': 'SAU', '43007': 'TIB', '43002': 'ANG'},
+  },
+  sif: {
+    timeZone: 'America/New_York',
+    // NYC Open Data's copy of NYC DOT's feed: nyc.gov's own link refuses scripted downloads.
+    url: 'https://data.cityofnewyork.us/api/views/b57i-ri22/files/7afb9c83-b214-4da7-8242-c178132e6d0f?download=true&filename=siferry-gtfs.zip',
+    source: 'https://data.cityofnewyork.us/d/b57i-ri22 (NYC DOT siferry-gtfs.zip)',
+    routes: {'SIF': 'sif'},
+    stops: {'stgeorge': 'STG', 'whitehall': 'WHT'},
+    // Its feed has no blocks: chain each arrival to the next departure from that dock after a 5-minute
+    // turnaround (the timetable's own: nearly every arrival has a departure 5 minutes later).
+    chainBlocks: {turnaroundSeconds: 300},
   },
 };
 

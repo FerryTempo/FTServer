@@ -17,15 +17,6 @@ export const systemFleets = {
     {name: 'Sally Fox', vesselId: 9076, mmsi: 338790000, slot: 2},
     {name: 'Spirit of Kingston', vesselId: 9073, mmsi: 338754000, slot: 3},
   ],
-  sif: [
-    {name: 'SSG Michael H. Ollis', vesselId: 9101, mmsi: 368143050, slot: 1},
-    {name: 'Sandy Ground', vesselId: 9102, mmsi: 368143060, slot: 2},
-    {name: 'Dorothy Day', vesselId: 9103, mmsi: 368217570, slot: 3},
-    {name: 'Guy V. Molinari', vesselId: 9104, mmsi: 366952790, slot: 4},
-    {name: 'Sen. John J. Marchi', vesselId: 9105, mmsi: 366952870, slot: 5},
-    {name: 'Spirit of America', vesselId: 9106, mmsi: 366952890, slot: 6},
-    {name: 'Samuel I. Newhouse', vesselId: 9107, mmsi: 367000140, slot: 7},
-  ],
   kff: [
     {name: 'Rich Passage 1', vesselId: 9201, slot: 1, routes: FAST},
     {name: 'Reliance', vesselId: 9202, slot: 2, feedId: 'Relnce', routes: FAST},
@@ -72,6 +63,15 @@ export const systemFleets = {
     {name: 'Marin', vesselId: 9405, mmsi: 366969980, slot: 1, routes: GGF_SPAULDING},
     {name: 'San Francisco', vesselId: 9406, mmsi: 366963980, slot: 2, routes: GGF_SPAULDING},
     {name: 'Sonoma', vesselId: 9407, mmsi: 366969970, slot: 3, routes: GGF_SPAULDING},
+  ],
+  sif: [
+    {name: 'SSG Michael H. Ollis', vesselId: 9101, mmsi: 368143050, slot: 1},
+    {name: 'Sandy Ground', vesselId: 9102, mmsi: 368143060, slot: 2},
+    {name: 'Dorothy Day', vesselId: 9103, mmsi: 368217570, slot: 3},
+    {name: 'Guy V. Molinari', vesselId: 9104, mmsi: 366952790, slot: 4},
+    {name: 'Sen. John J. Marchi', vesselId: 9105, mmsi: 366952870, slot: 5},
+    {name: 'Spirit of America', vesselId: 9106, mmsi: 366952890, slot: 6},
+    {name: 'Samuel I. Newhouse', vesselId: 9107, mmsi: 367000140, slot: 7},
   ],
 };
 

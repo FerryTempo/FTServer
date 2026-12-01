@@ -1,0 +1,130 @@
+/**
+ * What needs the owner's attention: problems the server can see (other systems' timetables, keys and live
+ * boats), which clear themselves, and data/MaintenanceTasks.js. Shown on the public home page, so items
+ * hold no keys, error text or private details. OwnerAlerts.js sends them to the owner's phone.
+ */
+import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
+import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';
+import {
+  addDays, coveredThrough, localParts, sailingDayOf, sailingsOnDay, startOf, timetableCovers,
+} from '../systems/SystemTimetable.js';
+import {latestReportTime, systemTimetables} from '../systems/SystemVessels.js';
+import {refreshProblems} from '../systems/TimetableRefresh.js';
+
+export const OWNER_TIME_ZONE = 'America/Los_Angeles';
+const TIMETABLE_WARNING_DAYS = 14;
+// Items with a date alert again this long before it.
+const SOON_DAYS = 3;
+// One failed download is often passing; two are a day apart.
+const FAILURES_BEFORE_ITEM = 2;
+// No boat has reported though sailings began over an hour ago and go on (AIS can be patchy).
+const BOATS_QUIET_SECONDS = 60 * 60;
+
+const serverStartedAt = Math.floor(Date.now() / 1000);
+
+function dateText(isoDate) {
+  return new Intl.DateTimeFormat('en-US', {month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'})
+      .format(new Date(`${isoDate}T12:00:00Z`));
+}
+
+/**
+ * A system's timetable items: ending soon or ended (with no gap-free successor), missing routes, and
+ * failed or refused updates.
+ * @param {string} systemId - System.
+ * @param {object} timetable - Its timetable.
+ * @param {string} today - Its sailing day.
+ * @param {object} problem - Its refreshProblems entry, if any.
+ * @return {Array<object>} Items.
+ */
+export function timetableItems(systemId, timetable, today, problem) {
+  const name = systemNames[systemId];
+  const items = [];
+  const last = coveredThrough(timetable, today);
+  const start = startOf(timetable);
+  const next = start > (last || today) ? `the next one starts ${dateText(start)}` : 'no newer one is loaded';
+  if (!last) {
+    items.push({key: `timetable:${systemId}:ended`, text: `${name}: no timetable for today; ${next}`});
+  } else if (last < addDays(today, TIMETABLE_WARNING_DAYS)) {
+    items.push({
+      key: `timetable:${systemId}:${last}`,
+      text: `${name}: timetable ends ${dateText(last)}; ${next}`,
+      ...soon(last, today),
+    });
+  }
+
+  const served = new Set(timetable.trips.map((trip) => trip[0]));
+  const missing = Object.keys(systemRoutes)
+      .filter((routeId) => systemRoutes[routeId].system === systemId && !served.has(routeId));
+  if (missing.length) {
+    items.push({
+      key: `routes:${systemId}:${missing.join()}`,
+      text: `${name}: no sailings for ${missing.map((routeId) => systemRoutes[routeId].routeName).join(', ')} ` +
+        (start > today ? `from ${dateText(start)}` : 'in its timetable'),
+    });
+  }
+
+  if (problem?.refused) {
+    items.push({key: `refused:${systemId}`, text: `${name}: timetable update rejected (${problem.refused})`});
+  } else if (problem?.failures >= FAILURES_BEFORE_ITEM) {
+    items.push({key: `failed:${systemId}`, text: `${name}: timetable updates are failing`});
+  }
+  return items;
+}
+
+/** Whether a dated item is in its last days, or past its date. */
+function soon(date, today) {
+  return {soon: date <= addDays(today, SOON_DAYS), overdue: date < today};
+}
+
+/**
+ * Whether a system's sailings are running with no boat reporting: in the last two hours, since the last
+ * report (or the server started), one left over an hour ago and another since.
+ * @param {Array<number>} departures - Today's departures (epoch seconds).
+ * @param {number} lastReport - Its newest boat report, or 0.
+ * @param {number} now - Epoch seconds.
+ * @param {number} startedAt - When the server started.
+ * @return {boolean} True when its boats are missing.
+ */
+export function boatsAreMissing(departures, lastReport, now, startedAt) {
+  const since = Math.max(lastReport, startedAt, now - (2 * BOATS_QUIET_SECONDS));
+  const missed = departures.filter((departure) => departure > since && departure <= now);
+  return missed.some((departure) => departure <= now - BOATS_QUIET_SECONDS) &&
+    missed.some((departure) => departure > now - BOATS_QUIET_SECONDS);
+}
+
+/** The maintenance tasks, as items. */
+export function taskItems(tasks, today) {
+  return tasks.map(({id, text, due}) => ({
+    key: `task:${id}`,
+    text: due ? `${text} (due ${dateText(due)})` : text,
+    ...(due && soon(due, today)),
+  }));
+}
+
+/**
+ * Everything needing attention now.
+ * @param {number} now - Epoch seconds.
+ * @param {number} startedAt - When the server started.
+ * @return {Array<object>} {key, text, soon, overdue}: `soon` in a dated item's last days, `overdue` after.
+ */
+export function getAttentionItems(now, startedAt = serverStartedAt) {
+  const items = [];
+  for (const [systemId, timetable] of Object.entries(systemTimetables)) {
+    const today = sailingDayOf(now, timetable.timeZone);
+    items.push(...timetableItems(systemId, timetable, today, refreshProblems[systemId]));
+    const departures = !timetableCovers(timetable, today) ? [] : Object.keys(systemRoutes)
+        .filter((routeId) => systemRoutes[routeId].system === systemId)
+        .flatMap((routeId) => sailingsOnDay(timetable, routeId, today).map((sailing) => sailing.departure));
+    if (boatsAreMissing(departures, latestReportTime(systemId), now, startedAt)) {
+      items.push({key: `boats:${systemId}`, text: `${systemNames[systemId]}: sailings are scheduled, but no boat has reported`});
+    }
+  }
+  if (!process.env.SF511_API_KEY) {
+    items.push({
+      key: 'key:sf511',
+      text: `SF511_API_KEY isn't set: ${systemNames.sfb} and ${systemNames.ggf} can't get new timetables, and ` +
+        `${systemNames.sfb} has no 511 boat positions or alerts`,
+    });
+  }
+  return [...items, ...taskItems(maintenanceTasks, localParts(now, OWNER_TIME_ZONE).date)];
+}

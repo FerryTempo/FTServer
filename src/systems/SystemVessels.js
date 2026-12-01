@@ -595,6 +595,11 @@ export function buildSystemReferenceSchedule(routeId, now) {
   };
 }
 
+/** When a system's boats last reported (epoch seconds), or 0. */
+export function latestReportTime(systemId) {
+  return Math.max(0, ...Object.values(latestPositions[systemId] || {}).map((position) => position.time || 0));
+}
+
 function timetableDebug({feedVersion, validFrom, validThru, startsOn, previous}) {
   return {feedVersion, validFrom, validThru, startsOn, ...(previous && {previous: timetableDebug(previous)})};
 }

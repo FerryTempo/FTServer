@@ -17,6 +17,9 @@ const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FIRST_REFRESH_DELAY_MS = 2 * 60 * 1000;
 const EXPIRY_WARNING_DAYS = 14;
 
+/** Systems whose last update was refused ({refused}) or failed ({failures}: how many in a row). */
+export const refreshProblems = {};
+
 function savedPath(systemId, directory = process.env.STATE_DIR) {
   return directory ? path.join(directory, 'systems', `${systemId}-timetable.json`) : null;
 }
@@ -96,13 +99,19 @@ export async function refreshTimetable(systemId, logger) {
   const today = sailingDayOf(Date.now() / 1000, rebuilt.timeZone);
   const {refused, timetable: updated, missing} = replaceTimetable(systemTimetables[systemId], rebuilt, today);
   if (refused) {
-    if (refused !== 'unchanged') logger.error(`${systemId} timetable refresh refused: ${refused}`);
+    if (refused === 'unchanged') {
+      delete refreshProblems[systemId];
+    } else {
+      refreshProblems[systemId] = {refused};
+      logger.error(`${systemId} timetable refresh refused: ${refused}`);
+    }
     return false;
   }
   if (missing.length) {
     logger.error(`${systemId} timetable has no trips for ${missing.join(', ')} from ${startOf(updated)}`);
   }
   systemTimetables[systemId] = updated;
+  delete refreshProblems[systemId];
   const file = savedPath(systemId);
   if (file) {
     fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -129,7 +138,10 @@ export function startTimetableRefresh(logger) {
   const refreshAll = () => {
     for (const systemId of Object.keys(systemFeeds)) {
       refreshTimetable(systemId, logger)
-          .catch((error) => logger.error(`${systemId} timetable refresh failed: ${error.message}`))
+          .catch((error) => {
+            refreshProblems[systemId] = {failures: (refreshProblems[systemId]?.failures || 0) + 1};
+            logger.error(`${systemId} timetable refresh failed: ${error.message}`);
+          })
           .finally(() => warnIfExpiring(logger));
     }
   };

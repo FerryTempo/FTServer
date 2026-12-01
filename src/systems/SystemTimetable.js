@@ -203,4 +203,18 @@ export function timetableCovers(timetable, sailingDay) {
   return sailingDay >= validFrom && sailingDay <= validThru;
 }
 
+/**
+ * The last date covered without a gap from a day on, by the timetable in use and those waiting after it.
+ * @param {object} timetable - A system timetable.
+ * @param {string} isoDate - First day.
+ * @return {string|null} 'YYYY-MM-DD', or null when the first day isn't covered.
+ */
+export function coveredThrough(timetable, isoDate) {
+  let last = null;
+  for (let day = isoDate; timetableCovers(timetable, day); day = addDays(last, 1)) {
+    last = lastDateOn(timetable, day);
+  }
+  return last;
+}
+
 export const SECONDS_PER_DAY = DAY_SECONDS;

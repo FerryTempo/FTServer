@@ -24,6 +24,22 @@ html(lang='en')
     body(class="container")
         header
             h1 Ferry Tempo Server v#{version} (#[a(href="https://github.com/FerryTempo/FTServer") github])
+        if commit
+            p(class="muted") Commit #[a(href="https://github.com/FerryTempo/FTServer/commit/" + commit) #{commit}]
+        h2 Needs attention
+        if attentionItems.length
+            ul
+                each item in attentionItems
+                    li
+                        if item.overdue
+                            span(class="anomaly") Overdue: #{item.text}
+                        else if item.soon
+                            span(class="anomaly")= item.text
+                        else
+                            | #{item.text}
+        else
+            p(class="muted") Nothing.
+        p(class="muted") Phone alerts: #{ownerAlertsStatus}.
         h2 Debug page:
         ul
             li

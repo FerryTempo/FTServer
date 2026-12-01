@@ -58,6 +58,8 @@ import LiveActivityEvaluator from './notifications/LiveActivityEvaluator.js';
 import ApnsClient from './notifications/ApnsClient.js';
 import FcmClient from './notifications/FcmClient.js';
 import PushClients from './notifications/PushClients.js';
+import OwnerAlerts from './attention/OwnerAlerts.js';
+import { getAttentionItems } from './attention/AttentionItems.js';
 import { createNotificationRouter } from './notifications/NotificationRoutes.js';
 import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
@@ -101,15 +103,17 @@ const notificationStore = new NotificationStore();
 const apnsClient = new ApnsClient(logger);
 const liveActivityStore = new LiveActivityStore(notificationStore.db);
 const liveActivityEvaluator = new LiveActivityEvaluator(liveActivityStore, apnsClient, logger);
+const pushClients = new PushClients({
+  ios: apnsClient,
+  android: new FcmClient(logger),
+});
 const notificationEvaluator = new NotificationEvaluator(
     notificationStore,
-    new PushClients({
-      ios: apnsClient,
-      android: new FcmClient(logger),
-    }),
+    pushClients,
     logger,
     liveActivityStore,
 );
+const ownerAlerts = new OwnerAlerts(notificationStore, pushClients, logger);
 // The latest processed data, served by the route endpoints from memory (AppData keeps the last hour for
 // the debug views). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
 let latestSnapshot = null;
@@ -580,6 +584,10 @@ app.get('/', (request, response) => {
   const sanitizedVersion = validator.escape(appVersion);  // Escapes HTML special characters
   response.render('index', {
     version: sanitizedVersion,
+    // Render sets the deployed commit.
+    commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7),
+    attentionItems: getAttentionItems(getCurrentEpochSeconds()),
+    ownerAlertsStatus: ownerAlerts.status(),
     routeAnomalySummary: getRouteAnomalySummary(),
     routeSections: getDebugRouteSections(sailingAnomalies),
   });
@@ -1374,8 +1382,20 @@ setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInte
 // Build this year's and next year's tides and sky shortly after startup, so requests find them ready.
 setTimeout(() => prewarmEnvironment(logger), 3 * 60 * 1000);
 
-// Other systems' timetables: refreshed weekly from their GTFS feeds (src/systems/TimetableRefresh.js).
+// Other systems' timetables: refreshed daily from their GTFS feeds (src/systems/TimetableRefresh.js).
 startTimetableRefresh(logger);
+
+// What needs attention, to the owner's phone (src/attention): the first check follows the timetable refresh.
+const checkAttention = async () => {
+  try {
+    const now = getCurrentEpochSeconds();
+    await ownerAlerts.check(getAttentionItems(now), now);
+  } catch (error) {
+    logger.error(`Owner alerts failed: ${error.message}`);
+  }
+};
+setTimeout(checkAttention, 5 * 60 * 1000);
+setInterval(checkAttention, 15 * 60 * 1000);
 
 // King County Water Taxi positions and alert message (src/systems/KCWTFeed.js).
 const kcwtFetchInterval = 10000;
@@ -1448,8 +1468,8 @@ fetchKitsapAlerts();
 setInterval(fetchKitsapAlerts, metroAlertsFetchInterval);
 
 // San Francisco Bay Ferry through 511 (src/systems/SF511.js), only with SF511_API_KEY: positions every 90
-// seconds and alerts every 10 minutes keep within 511's default 60 requests an hour (with the weekly
-// timetable); SF511_POSITIONS_SECONDS sets a shorter interval once 511 raises the limit.
+// seconds and alerts every 10 minutes keep within 511's default 60 requests an hour (with the daily
+// timetables); SF511_POSITIONS_SECONDS sets a shorter interval once 511 raises the limit.
 if (process.env.SF511_API_KEY) {
   let sf511FetchInFlight = false;
   let sf511FeedFailing = false;

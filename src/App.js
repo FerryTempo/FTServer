@@ -77,6 +77,7 @@ import { fetchKitsapPositions, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js
 import { fetchSf511Alerts, fetchSf511Positions } from './systems/SF511.js';
 import { systemFeeds } from './systems/GtfsTimetableBuilder.js';
 import { mergeSystemPass } from './systems/SystemPass.js';
+import { startSourceChecks } from './systems/ServiceChanges.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
@@ -1380,6 +1381,8 @@ setTimeout(() => prewarmEnvironment(logger), 3 * 60 * 1000);
 
 // Other systems' timetables: refreshed daily from their GTFS feeds (src/systems/TimetableRefresh.js).
 startTimetableRefresh(logger);
+// The pages service changes came from (data/systems/ServiceChanges.js), hourly.
+startSourceChecks(logger);
 
 // King County Water Taxi positions and alert message (src/systems/KCWTFeed.js).
 const kcwtFetchInterval = 10000;

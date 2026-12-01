@@ -4,11 +4,13 @@
  * hold no keys, error text or private details. A scheduled task in the Claude app reads it.
  */
 import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
+import {serviceChanges} from '../../data/systems/ServiceChanges.js';
 import {systemFares} from '../../data/systems/SystemFares.js';
 import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';
+import {watchState} from '../systems/ServiceChanges.js';
 import {faresThatDiffer} from '../systems/SystemFares.js';
 import {
-  addDays, coveredThrough, localParts, sailingDayOf, sailingsOnDay, startOf, timetableCovers,
+  addDays, coveredThrough, localParts, sailingDayOf, sailingsOnDay, startOf, timetableCovers, timetableOn,
 } from '../systems/SystemTimetable.js';
 import {latestReportTime, systemTimetables} from '../systems/SystemVessels.js';
 import {refreshProblems} from '../systems/TimetableRefresh.js';
@@ -21,6 +23,9 @@ const FARE_REVIEW_DAYS = 182;
 const SOON_DAYS = 3;
 // One failed download is often passing; two are a day apart.
 const FAILURES_BEFORE_ITEM = 2;
+// Checks in a row (hourly) without a service change's text, or without its page.
+const MISSING_CHECKS = 2;
+const FAILED_CHECKS = 24;
 // No boat has reported though sailings began over an hour ago and go on (AIS can be patchy).
 const BOATS_QUIET_SECONDS = 60 * 60;
 
@@ -102,6 +107,32 @@ export function fareItems(systemId, timetable, today, fares = systemFares) {
   return items;
 }
 
+/**
+ * Service changes to look at: each while it's listed, by when to read its page again; and now if the page has
+ * changed or can't be read, it has ended, or a newer timetable has taken a temporary one's place.
+ * @param {string} today - Pacific date.
+ * @param {Array<object>} changes - Service changes.
+ * @param {object} timetables - By system.
+ * @param {object} watched - Their pages' state (watchState).
+ * @return {Array<object>} Items.
+ */
+export function changeItems(today, changes = serviceChanges, timetables = systemTimetables, watched = watchState) {
+  return changes.map((change) => {
+    const system = systemRoutes[change.routes[0]].system;
+    const state = watched[change.id];
+    const version = timetableOn(timetables[system], today).feedVersion;
+    const reason = change.until && change.until < today ? 'it has ended: remove it' :
+      change.feedVersion && change.feedVersion !== version ? 'there\'s a newer timetable, so it\'s no longer used' :
+      state?.missing >= MISSING_CHECKS ? 'its page no longer says so: is it over?' :
+      state?.failed >= FAILED_CHECKS ? 'its page can\'t be read' : null;
+    return {
+      key: `change:${change.id}`,
+      text: `${systemNames[system]}: "${change.title}": ${reason || `read its page again by ${dateText(change.recheck)}`}`,
+      ...(reason ? {soon: true, overdue: false} : soon(change.recheck, today)),
+    };
+  });
+}
+
 /** Whether a dated item is in its last days, or past its date. */
 function soon(date, today) {
   return {soon: date <= addDays(today, SOON_DAYS), overdue: date < today};
@@ -151,6 +182,7 @@ export function getAttentionItems(now, startedAt = serverStartedAt) {
       items.push({key: `boats:${systemId}`, text: `${systemNames[systemId]}: sailings are scheduled, but no boat has reported`});
     }
   }
+  items.push(...changeItems(localParts(now, OWNER_TIME_ZONE).date));
   if (!process.env.SF511_API_KEY) {
     items.push({
       key: 'key:sf511',

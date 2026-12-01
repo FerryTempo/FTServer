@@ -117,6 +117,12 @@ and are served like WSF's. Their routes are in `data/systems/SystemRoutes.js`, t
 - **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
   has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
   odd weekdays, days without service). WSF's doesn't have it.
+- **Service changes:** what operators post but their feeds don't have (`data/systems/ServiceChanges.js`; applied by
+  `src/systems/ServiceChanges.js`): cancelled service, and temporary weekday timetables. Cancelled sailings are
+  `cancelled` in `PortSailingStates`, listed for today and tomorrow in `PortCancelledDepartures`, and not in
+  `PortScheduleRuns` or `DatedDepartures`; no boat is given one. A temporary timetable replaces the route's on
+  weekdays it runs, for one feed version. Both add a route alert. Each change's page is checked hourly for its
+  text: Needs attention says when it's gone, can't be read, or is due to be read again. Nothing is lifted by itself.
 - **Fares:** the reference schedule's `Fares` (`data/systems/SystemFares.js`: each price from the operator's page
   or the feed, with its source and the date it was checked). The feed's own adult fares are read with each
   timetable: if they differ, that route's fares aren't served and it's on Needs attention, as are fares not checked

@@ -26,7 +26,7 @@ export function mergeSystemPass(ferryTempoData, previousData, now, processFerryD
       ferryTempoData[routeId] = systemData[routeId];
     }
     applyScheduleRuns(ferryTempoData, now);
-    applySystemAlerts(ferryTempoData);
+    applySystemAlerts(ferryTempoData, now);
     if (failing) logger.info('Other systems\' update is back.');
     failing = false;
     return vessels;

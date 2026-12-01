@@ -12,10 +12,11 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
+import {changesOn} from './ServiceChanges.js';
 import {faresFor} from './SystemFares.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {
-  addDays, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
+  addDays, cancelledOnDay, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
 } from './SystemTimetable.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
@@ -427,13 +428,19 @@ export function buildSystemData(now) {
       blocks[sailing.block] = {vesselId: boat.vesselId, slot: boat.slot};
     }
     for (const routeId of routeIdsOf(systemId)) {
+      // Cancelled sailings are listed as cancelled; no boat is given one.
+      const cancelled = timetableCovers(timetable, sailingDay) ? cancelledOnDay(timetable, routeId, sailingDay) : [];
       schedules[routeId] = {TerminalCombos: systemRoutes[routeId].terminals.map((from) => ({
         DepartingTerminalID: systemTerminals[from].TerminalID,
         ArrivingTerminalID: systemTerminals[otherTerminal(routeId, from)].TerminalID,
         Times: today[routeId].filter((sailing) => sailing.from === from).map((sailing) => ({
           DepartingTime: wsdotDate(sailing.departure),
           VesselPositionNum: (sailing.block && blocks[sailing.block]?.slot) || null,
-        })),
+        })).concat(cancelled.filter((sailing) => sailing.from === from).map((sailing) => ({
+          DepartingTime: wsdotDate(sailing.departure),
+          VesselPositionNum: null,
+          IsCancelled: true,
+        }))),
       }))};
     }
   }
@@ -502,7 +509,8 @@ export function updateFeedAlerts(systemId, byRoute) {
 /**
  * Add each port's PortScheduleRuns: today's and tomorrow's sailings from it, as [departure, run] (see
  * runsOnDay). The app draws its schedule paths from these, so they need only the timetable. Which boat makes
- * a sailing (VesselPosition) is separate, and known only once one is seen.
+ * a sailing (VesselPosition) is separate, and known only once one is seen. Cancelled sailings have no run:
+ * they're in PortCancelledDepartures, for both days.
  * @param {object} ferryTempoData - Processed route data.
  * @param {number} now - Epoch seconds.
  */
@@ -512,12 +520,15 @@ export function applyScheduleRuns(ferryTempoData, now) {
     const today = sailingDayOf(now, timetable.timeZone);
     const days = [today, addDays(today, 1)].filter((day) => timetableCovers(timetable, day))
         // Runs are numbered within a day: the next day's follow on, so a number is one run.
-        .map((day, index) => [runsOnDay(timetable, routeIds, day), index * 1000]);
+        .map((day, index) => [runsOnDay(timetable, routeIds, day), index * 1000, day]);
     for (const routeId of routeIds) {
       for (const portData of Object.values(ferryTempoData[routeId]?.portData || {})) {
         portData.PortScheduleRuns = days.flatMap(([runs, offset]) => runs[routeId]
             .filter((sailing) => systemTerminals[sailing.from].TerminalID === portData.TerminalID)
             .map((sailing) => [sailing.departure, offset + sailing.run]));
+        portData.PortCancelledDepartures = days.flatMap(([, , day]) => cancelledOnDay(timetable, routeId, day))
+            .filter((sailing) => systemTerminals[sailing.from].TerminalID === portData.TerminalID)
+            .map((sailing) => sailing.departure);
       }
     }
   }
@@ -525,16 +536,21 @@ export function applyScheduleRuns(ferryTempoData, now) {
 
 /**
  * Add each system's alerts to its routes (after processFerryData): the operator's message on every route,
- * and feed alerts on the routes they name.
+ * feed alerts on the routes they name, and service changes in effect (ServiceChanges.js).
  * @param {object} ferryTempoData - Processed route data.
  */
-export function applySystemAlerts(ferryTempoData) {
+export function applySystemAlerts(ferryTempoData, now = Date.now() / 1000) {
   for (const systemId of Object.keys(systemFleets)) {
     const routeIds = routeIdsOf(systemId);
+    const today = sailingDayOf(now, systemTimetables[systemId].timeZone);
     for (const routeId of routeIds) {
       const routeData = ferryTempoData[routeId];
       if (!routeData) continue;
-      const alerts = [];
+      const alerts = changesOn(routeId, today)
+          .filter((change) => !change.feedVersion ||
+            change.feedVersion === timetableOn(systemTimetables[systemId], today).feedVersion)
+          .map((change) => ({Title: change.title, Text: `${change.text} (${change.source.name})`, Source: 'ServiceChange',
+            AffectedRouteIDs: [routeId], RouteAlertFlag: true}));
       const message = systemMessages[systemId];
       if (message?.text) {
         alerts.push({Title: message.title || message.text, Text: message.text, Source: 'OperatorMessage',

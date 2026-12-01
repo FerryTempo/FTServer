@@ -4,6 +4,8 @@
  * system's time zone. Sailing days run 3:00 to 3:00 local, as WSF's (and the app's timeline).
  */
 
+import {withChanges} from './ServiceChanges.js';
+
 const SAILING_DAY_START_SECONDS = 3 * 60 * 60;
 const DAY_SECONDS = 24 * 60 * 60;
 const formatters = new Map();
@@ -146,13 +148,28 @@ export function supersede(current, next, sailingDay) {
 }
 
 /**
- * A route's sailings in one sailing day, by departure.
+ * A route's sailings in one sailing day, by departure, with its service changes: those that run.
  * @param {object} timetable - A system timetable.
  * @param {string} routeId - Route.
  * @param {string} sailingDay - 'YYYY-MM-DD' (3:00 to 3:00 local).
  * @return {Array<object>} {from, to, departure, arrival, block, tripId} (epoch seconds).
  */
 export function sailingsOnDay(timetable, routeId, sailingDay) {
+  return dayOf(timetable, routeId, sailingDay).running;
+}
+
+/**
+ * A route's cancelled sailings in one sailing day (ServiceChanges.js), as sailingsOnDay's.
+ * @param {object} timetable - A system timetable.
+ * @param {string} routeId - Route.
+ * @param {string} sailingDay - 'YYYY-MM-DD'.
+ * @return {Array<object>} Sailings that won't run.
+ */
+export function cancelledOnDay(timetable, routeId, sailingDay) {
+  return dayOf(timetable, routeId, sailingDay).cancelled;
+}
+
+function dayOf(timetable, routeId, sailingDay) {
   // Polled every few seconds for the same days: keep each day's list (a few hundred at most).
   // Kept by timetable, not feed version: a feed can change without a new version.
   if (!sailingCache.has(timetable)) sailingCache.set(timetable, new Map());
@@ -160,7 +177,13 @@ export function sailingsOnDay(timetable, routeId, sailingDay) {
   const cacheKey = `${routeId}|${sailingDay}`;
   if (!days.has(cacheKey)) {
     if (days.size > 500) days.clear();
-    days.set(cacheKey, computeSailingsOnDay(timetable, routeId, sailingDay));
+    days.set(cacheKey, withChanges(
+        routeId,
+        sailingDay,
+        computeSailingsOnDay(timetable, routeId, sailingDay),
+        timetableOn(timetable, sailingDay).feedVersion,
+        (seconds) => gtfsInstant(sailingDay, seconds, timetable.timeZone),
+    ));
   }
   return days.get(cacheKey);
 }

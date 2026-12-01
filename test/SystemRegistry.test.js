@@ -1,3 +1,4 @@
+import {serviceChanges} from '../data/systems/ServiceChanges.js';
 import {systemFares} from '../data/systems/SystemFares.js';
 import {systemFleets} from '../data/systems/SystemFleets.js';
 import {
@@ -104,6 +105,40 @@ describe.each(Object.entries(systemRoutes))('%s', (routeId, route) => {
   });
 });
 
+describe('Service changes', () => {
+  test('have their own IDs', () => {
+    expect(duplicates(serviceChanges.map((change) => change.id))).toEqual([]);
+  });
+
+  // None is fine: test.each needs one.
+  test.each(serviceChanges.length ? serviceChanges.map((change) => [change.id, change]) : [['none', null]])('%s is sourced, dated and possible', (_, change) => {
+    if (!change) return;
+    const date = /^20\d\d-\d\d-\d\d$/;
+    expect(change.routes.length).toBeGreaterThan(0);
+    for (const routeId of change.routes) expect(systemRoutes[routeId]).toBeTruthy();
+    expect(new Set(change.routes.map((routeId) => systemRoutes[routeId].system)).size).toBe(1);
+    expect([change.cancelled, change.weekdays].filter(Boolean)).toHaveLength(1);
+    for (const field of ['from', 'checked', 'recheck']) expect(change[field]).toMatch(date);
+    if (change.until !== null) expect(change.until >= change.from).toBe(true);
+    expect(change.recheck > change.checked).toBe(true);
+    expect((Date.parse(change.recheck) - Date.parse(change.checked)) / 86400000).toBeLessThanOrEqual(31);
+    expect(change.source.name && change.title && change.text).toBeTruthy();
+    expect(change.source.url).toMatch(/^https:/);
+    expect(change.watch.length).toBeGreaterThan(20);
+    if (!change.weekdays) return;
+    expect(change.feedVersion).toBeTruthy();
+    expect(change.routes).toHaveLength(1);
+    expect(systemRoutes[change.routes[0]].terminals).toContain(change.first);
+    // One boat, back and forth, in order.
+    const minutes = change.weekdays.flat().map((time) => {
+      expect(time).toMatch(/^\d{1,2}:\d\d$/);
+      const [hours, minute] = time.split(':').map(Number);
+      return (hours * 60) + minute;
+    });
+    minutes.slice(1).forEach((time, index) => expect(time).toBeGreaterThan(minutes[index]));
+  });
+});
+
 describe('Fares', () => {
   test('every route has fares, is free, or says why not', () => {
     expect(Object.keys(systemFares).sort()).toEqual(Object.keys(systemRoutes).sort());
@@ -174,7 +209,12 @@ describe.each(systemIds)('%s with no boat seen', (systemId) => {
       for (const port of Object.values(data[routeId].portData)) {
         const times = schedules[routeId].TerminalCombos.find((combo) => combo.DepartingTerminalID === port.TerminalID).Times;
         const listed = port.PortScheduleRuns.map(([departure]) => `/Date(${departure * 1000}-0000)/`);
-        for (const {DepartingTime} of times) expect(listed).toContain(DepartingTime);
+        for (const {DepartingTime, IsCancelled} of times) {
+          // Every sailing that runs has a run; every cancelled one is listed as cancelled instead.
+          expect(listed.includes(DepartingTime)).toBe(!IsCancelled);
+          const cancelled = port.PortCancelledDepartures.map((departure) => `/Date(${departure * 1000}-0000)/`);
+          expect(cancelled.includes(DepartingTime)).toBe(Boolean(IsCancelled));
+        }
       }
     }
   });

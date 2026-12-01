@@ -6,6 +6,7 @@ import WebSocket from 'ws'; // Using ES module syntax
 import { getBoundingBoxes, getBoatMMSIList, handleShipProgress, getFTData, updateAISData } from './RouteUtilities.js';
 import { systemFleets } from '../data/systems/SystemFleets.js';
 import { systemRoutes } from '../data/systems/SystemRoutes.js';
+import { CLASS_B_TYPES, trialBoats, trialReport } from './systems/AisTrial.js';
 
 // Boats of other systems (src/systems): their positions go to the main thread as they come, not through
 // the WSF route assignment.
@@ -171,8 +172,8 @@ function subscribe(apiKey) {
     let subscriptionMessage = {
         Apikey: apiKey,
         BoundingBoxes: [...getBoundingBoxes(), ...getSystemBoundingBoxes()],
-        FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys()],
-        FilterMessageTypes: ["PositionReport"]
+        FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys(), ...trialBoats.map((boat) => boat.mmsi)],
+        FilterMessageTypes: ["PositionReport", ...CLASS_B_TYPES] // Class B is for the trial only.
     };
     //logger.debug("Sending subscription message: " + JSON.stringify(subscriptionMessage));
     aisSocket.send(JSON.stringify(subscriptionMessage));
@@ -185,6 +186,14 @@ function aisMessageHandler(message) {
     latestActivityTime = new Date(); // Note that the connection is alive
     try {
         const aisMessage = JSON.parse(message);
+        const trial = trialReport(aisMessage);
+        if (trial) {
+            parentPort.postMessage({ type: "aisTrial", data: trial });
+            return;
+        }
+        if (CLASS_B_TYPES.some((type) => aisMessage?.Message?.[type])) {
+            return; // Only trial boats' are used.
+        }
         if (handleSystemPosition(aisMessage)) {
             return;
         }

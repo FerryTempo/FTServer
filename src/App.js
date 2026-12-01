@@ -64,6 +64,7 @@ import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
 import GeoLocator from './GeoLocator.js';
 import { isWsfRoute } from '../data/systems/SystemRoutes.js';
+import {getTrials, recordTrial} from './systems/AisTrial.js';
 import {
   buildSystemReferenceSchedule,
   getSystemDebug,
@@ -956,6 +957,13 @@ app.get('/debug/systems', (request, response) => {
   response.end(JSON.stringify(getSystemDebug(getCurrentEpochSeconds()), null, 2));
 });
 
+// Boats of ferries we may add, as AIS hears them (src/systems/AisTrial.js).
+app.get('/debug/ais-trial', (request, response) => {
+  response.setHeader('Content-Type', 'application/json');
+  response.writeHead(200);
+  response.end(JSON.stringify(getTrials(), null, 2));
+});
+
 // Endpoint for fetching route data.
 app.get('/debug/ais', (request, response) => {
   if (latestAisData !== null) {
@@ -1537,6 +1545,10 @@ if ((ais_key == undefined) || (ais_key == 'undefined') || (ais_key == null)) {
 
       if (message.type === "systemPosition") {
         updateSystemPositions(message.systemId, [message.data]);
+      }
+
+      if (message.type === "aisTrial") {
+        recordTrial(message.data);
       }
 
       if (message.type === "disconnected") {

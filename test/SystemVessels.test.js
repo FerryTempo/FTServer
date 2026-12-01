@@ -11,6 +11,7 @@ import {
   updateSystemMessage,
 } from '../src/systems/SystemVessels.js';
 import {parseKCWTFeed} from '../src/systems/KCWTFeed.js';
+import {prefersSaved, replaceTimetable} from '../src/systems/TimetableRefresh.js';
 import {getEpochSecondsFromWSDOT} from '../src/Utils.js';
 import {isWsfRoute} from '../data/systems/SystemRoutes.js';
 
@@ -225,13 +226,57 @@ describe('SystemVessels', () => {
 });
 
 describe('TimetableRefresh', () => {
-  test('a rebuilt timetable missing a route, or unchanged, is refused', async () => {
-    const {refusal} = await import('../src/systems/TimetableRefresh.js');
-    const current = systemTimetables.kcwt;
-    expect(refusal(current, JSON.parse(JSON.stringify(current)))).toBe('unchanged');
-    const withoutVashon = {...current, trips: current.trips.filter((trip) => trip[0] !== 'kcwt-vi')};
-    expect(refusal(current, withoutVashon)).toBe('no trips for kcwt-vi');
-    expect(refusal(current, {...current, feedVersion: 'next'})).toBeNull();
+  const version = (feedVersion, start, end, routes) => ({
+    system: 'test', timeZone: NY, feedVersion, validFrom: start, validThru: end,
+    services: {daily: {days: [1, 1, 1, 1, 1, 1, 1], start, end, add: [], remove: []}},
+    trips: routes.map((route) => [route, 'daily', null, 'A', 36000, 'B', 36600, null]),
+  });
+  const today = '2026-12-01';
+  const current = version('current', '2026-09-13', '2026-12-12', ['r', 's']);
+  const partial = version('partial', '2026-11-20', '2027-03-13', ['r']);
+
+  test('an unchanged or empty timetable, or a partial one ending no later, is refused', () => {
+    expect(replaceTimetable(current, JSON.parse(JSON.stringify(current)), today)).toEqual({refused: 'unchanged'});
+    expect(replaceTimetable(current, {...current, trips: []}, today)).toEqual({refused: 'no trips'});
+    expect(replaceTimetable(current, {...partial, validThru: '2026-12-12'}, today))
+        .toEqual({refused: 'no trips for s'});
+  });
+
+  test('one missing a route waits until the one in use ends, then costs only that route', () => {
+    const {timetable, missing} = replaceTimetable(current, partial, today);
+    expect(missing).toEqual(['s']);
+    const counts = (day) => ['r', 's'].map((route) => sailingsOnDay(timetable, route, day).length);
+    expect(counts('2026-12-12')).toEqual([1, 1]);
+    expect(counts('2026-12-13')).toEqual([1, 0]);
+    expect(lastDateOn(timetable, today)).toBe('2026-12-12');
+    expect(replaceTimetable(timetable, partial, today)).toEqual({refused: 'unchanged'});
+  });
+
+  test('another partial version is held too; a complete one replaces it at once', () => {
+    const {timetable} = replaceTimetable(current, partial, today);
+    const again = replaceTimetable(timetable, {...partial, feedVersion: 'again'}, '2026-12-02').timetable;
+    expect(again).toMatchObject({feedVersion: 'again', startsOn: '2026-12-13', previous: {feedVersion: 'current'}});
+    const complete = version('complete', '2026-11-20', '2027-03-13', ['r', 's']);
+    expect(replaceTimetable(again, complete, '2026-12-02').timetable).toEqual(complete);
+  });
+
+  test('one missing a route a waiting timetable has is refused', () => {
+    const waiting = replaceTimetable(current, version('next', '2026-12-13', '2027-03-13', ['r', 's']), today).timetable;
+    expect(replaceTimetable(waiting, partial, today)).toEqual({refused: 'no trips for s'});
+  });
+
+  test('once the one in use has run out, a partial one starts at once', () => {
+    expect(timetableOn(replaceTimetable(current, partial, '2026-12-20').timetable, '2026-12-20').feedVersion)
+        .toBe('partial');
+  });
+
+  test('after a restart a saved partial timetable is kept, unless the bundled one adds a route now', () => {
+    const {timetable: saved} = replaceTimetable(current, partial, today);
+    expect(prefersSaved(current, saved, today)).toBe(true);
+    expect(prefersSaved(current, saved, '2026-12-13')).toBe(true);
+    const withNewRoute = version('bundled', '2026-09-13', '2026-12-12', ['r', 's', 'new']);
+    expect(prefersSaved(withNewRoute, saved, today)).toBe(false);
+    expect(prefersSaved(version('longer', '2026-12-13', '2027-06-01', ['r']), saved, '2026-12-13')).toBe(false);
   });
 });
 

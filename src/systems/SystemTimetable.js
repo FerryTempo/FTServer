@@ -94,7 +94,7 @@ export function serviceRuns(service, isoDate) {
 
 /**
  * The first date a timetable applies: its feed's first date, or its first service's when that's later
- * (feeds are often published before they start).
+ * (feeds are often published before they start), or `startsOn` when it's held back (TimetableRefresh.js).
  * @param {object} timetable - A system timetable.
  * @return {string} 'YYYY-MM-DD'.
  */
@@ -102,7 +102,7 @@ export function startOf(timetable) {
   const first = Object.values(timetable.services)
       .flatMap((service) => [...(service.days.some(Boolean) ? [service.start] : []), ...service.add])
       .filter(Boolean).sort()[0];
-  return first > timetable.validFrom ? first : timetable.validFrom;
+  return [timetable.validFrom, first, timetable.startsOn].filter(Boolean).sort().pop();
 }
 
 /**

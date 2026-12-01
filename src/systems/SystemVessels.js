@@ -595,8 +595,8 @@ export function buildSystemReferenceSchedule(routeId, now) {
   };
 }
 
-function timetableDebug({feedVersion, validFrom, validThru, previous}) {
-  return {feedVersion, validFrom, validThru, ...(previous && {previous: timetableDebug(previous)})};
+function timetableDebug({feedVersion, validFrom, validThru, startsOn, previous}) {
+  return {feedVersion, validFrom, validThru, startsOn, ...(previous && {previous: timetableDebug(previous)})};
 }
 
 /**

@@ -1,3 +1,4 @@
+import {systemFares} from '../data/systems/SystemFares.js';
 import {systemFleets} from '../data/systems/SystemFleets.js';
 import {
   systemNames, systemRouteFTData, systemRoutePositionData, systemRoutes, systemTerminals,
@@ -6,6 +7,7 @@ import routeFTData from '../data/RouteFTData.js';
 import routePositionData from '../data/RoutePositionData.js';
 import {skyPlaces, tideStations} from '../src/environment/EnvironmentData.js';
 import {systemFeeds} from '../src/systems/GtfsTimetableBuilder.js';
+import {faresFor, faresThatDiffer} from '../src/systems/SystemFares.js';
 import {addDays, gtfsInstant, runsOnDay, sailingsOnDay} from '../src/systems/SystemTimetable.js';
 import {
   applyScheduleRuns, buildSystemData, buildSystemReferenceSchedule, resetSystemState, systemTimetables,
@@ -99,6 +101,47 @@ describe.each(Object.entries(systemRoutes))('%s', (routeId, route) => {
     const crossings = sailings.map(([, , , , departure, , arrival]) => arrival - departure);
     expect(route.defaultCrossingSeconds).toBeGreaterThanOrEqual(Math.min(...crossings));
     expect(route.defaultCrossingSeconds).toBeLessThanOrEqual(Math.max(...crossings));
+  });
+});
+
+describe('Fares', () => {
+  test('every route has fares, is free, or says why not', () => {
+    expect(Object.keys(systemFares).sort()).toEqual(Object.keys(systemRoutes).sort());
+  });
+
+  test.each(Object.entries(systemFares))('%s\'s are sourced, dated and match its feed', (routeId, fares) => {
+    expect([fares.groups, fares.free, fares.none].filter(Boolean)).toHaveLength(1);
+    expect(fares.source.name).toBeTruthy();
+    expect(fares.checked).toMatch(/^20\d\d-\d\d-\d\d$/);
+    expect(Date.parse(fares.checked)).toBeLessThanOrEqual(Date.now() + (24 * 60 * 60 * 1000));
+    const feed = systemFeeds[systemRoutes[routeId].system];
+    for (const feedRoute of Object.keys(fares.feed || {})) {
+      expect([].concat(feed.routes[feedRoute])).toContain(routeId);
+    }
+    expect(faresThatDiffer(routeId, systemTimetables[systemRoutes[routeId].system])).toEqual([]);
+
+    const served = faresFor(routeId, systemTimetables[systemRoutes[routeId].system]);
+    if (!fares.groups) {
+      expect(served).toBeNull();
+      return;
+    }
+    expect(served.SourceURL).toMatch(/^https:/);
+    expect(served.Groups.length).toBeGreaterThan(0);
+    for (const group of served.Groups) {
+      expect(group.Title).toBeTruthy();
+      expect(group.Items.length).toBeGreaterThan(0);
+      expect(duplicates(group.Items.map((item) => item.Label))).toEqual([]);
+      for (const {Label, Amount} of group.Items) {
+        expect(Label).toBeTruthy();
+        expect(Amount).toBeGreaterThanOrEqual(0);
+        // Whole cents, and no slipped decimal point.
+        expect(Math.abs((Amount * 100) - Math.round(Amount * 100))).toBeLessThan(1e-6);
+        expect(Amount).toBeLessThan(100);
+      }
+    }
+    // Every fare the feed should have is one that's listed.
+    const listed = served.Groups.flatMap((group) => group.Items.map((item) => item.Amount));
+    for (const price of Object.values(fares.feed || {})) expect(listed).toContain(price);
   });
 });
 

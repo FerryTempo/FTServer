@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
+import {faresFor} from './SystemFares.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {
   addDays, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
@@ -636,6 +637,7 @@ export function buildSystemReferenceSchedule(routeId, now) {
     Source: inUse.source,
     FeedVersion: inUse.feedVersion,
     SailingGroups: groups,
+    Fares: faresFor(routeId, inUse),
     DatedDepartures: Object.fromEntries(route.terminals.map((from) => [
       from,
       dated.filter((sailing) => sailing.from === from).map((sailing) => sailing.departure),

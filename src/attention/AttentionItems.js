@@ -4,7 +4,9 @@
  * hold no keys, error text or private details. A scheduled task in the Claude app reads it.
  */
 import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
+import {systemFares} from '../../data/systems/SystemFares.js';
 import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';
+import {faresThatDiffer} from '../systems/SystemFares.js';
 import {
   addDays, coveredThrough, localParts, sailingDayOf, sailingsOnDay, startOf, timetableCovers,
 } from '../systems/SystemTimetable.js';
@@ -13,6 +15,8 @@ import {refreshProblems} from '../systems/TimetableRefresh.js';
 
 export const OWNER_TIME_ZONE = 'America/Los_Angeles';
 const TIMETABLE_WARNING_DAYS = 14;
+// Fares are read again from their sources at least this often.
+const FARE_REVIEW_DAYS = 182;
 // Items with a date are highlighted from this long before it.
 const SOON_DAYS = 3;
 // One failed download is often passing; two are a day apart.
@@ -71,6 +75,33 @@ export function timetableItems(systemId, timetable, today, problem) {
   return items;
 }
 
+/**
+ * A system's fare items: prices its feed has changed (now, or in a timetable that's waiting), and fares that
+ * are due to be checked with their sources.
+ * @param {string} systemId - System.
+ * @param {object} timetable - Its newest timetable.
+ * @param {string} today - Its sailing day.
+ * @param {object} fares - Fares by route.
+ * @return {Array<object>} Items.
+ */
+export function fareItems(systemId, timetable, today, fares = systemFares) {
+  const name = systemNames[systemId];
+  const routeIds = Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
+  const items = [];
+  const changed = routeIds.filter((routeId) => faresThatDiffer(routeId, timetable).length);
+  if (changed.length) {
+    items.push({
+      key: `fares:${systemId}:${changed.join()}`,
+      text: `${name}: its feed's fares differ from those listed for ${changed.map((routeId) => systemRoutes[routeId].routeName).join(', ')}`,
+    });
+  }
+  const oldest = routeIds.map((routeId) => fares[routeId]?.checked).filter(Boolean).sort()[0];
+  if (oldest && addDays(oldest, FARE_REVIEW_DAYS) <= today) {
+    items.push({key: `fares:${systemId}:review`, text: `${name}: check its fares again (last checked ${dateText(oldest)})`});
+  }
+  return items;
+}
+
 /** Whether a dated item is in its last days, or past its date. */
 function soon(date, today) {
   return {soon: date <= addDays(today, SOON_DAYS), overdue: date < today};
@@ -112,6 +143,7 @@ export function getAttentionItems(now, startedAt = serverStartedAt) {
   for (const [systemId, timetable] of Object.entries(systemTimetables)) {
     const today = sailingDayOf(now, timetable.timeZone);
     items.push(...timetableItems(systemId, timetable, today, refreshProblems[systemId]));
+    items.push(...fareItems(systemId, timetable, today));
     const departures = !timetableCovers(timetable, today) ? [] : Object.keys(systemRoutes)
         .filter((routeId) => systemRoutes[routeId].system === systemId)
         .flatMap((routeId) => sailingsOnDay(timetable, routeId, today).map((sailing) => sailing.departure));

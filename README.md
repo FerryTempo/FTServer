@@ -117,6 +117,10 @@ and are served like WSF's. Their routes are in `data/systems/SystemRoutes.js`, t
 - **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
   has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
   odd weekdays, days without service). WSF's doesn't have it.
+- **Fares:** the reference schedule's `Fares` (`data/systems/SystemFares.js`: each price from the operator's page
+  or the feed, with its source and the date it was checked). The feed's own adult fares are read with each
+  timetable: if they differ, that route's fares aren't served and it's on Needs attention, as are fares not checked
+  in six months. Null when none are listed.
 - **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
   10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).
   The Water Taxis' AIS reports are a second source.

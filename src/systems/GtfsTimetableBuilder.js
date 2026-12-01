@@ -286,6 +286,18 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
     first[3].localeCompare(second[3]) || first[1].localeCompare(second[1]));
   if (config.chainBlocks) chainBlocks(rows, config.chainBlocks.turnaroundSeconds);
 
+  // The prices the feed gives each of its routes, to check the fares listed (SystemFares.js).
+  const prices = {};
+  const fares = {};
+  await readRows('fare_attributes.txt', (row) => {
+    prices[row.fare_id] = Number(row.price);
+  });
+  await readRows('fare_rules.txt', (row) => {
+    if (config.routes[row.route_id] && Number.isFinite(prices[row.fare_id])) {
+      fares[row.route_id] = [...new Set([...(fares[row.route_id] || []), prices[row.fare_id]])].sort((a, b) => a - b);
+    }
+  });
+
   let feedVersion = null;
   let validFrom = null;
   let validThru = null;
@@ -304,6 +316,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
     validFrom: validFrom || serviceDates[0],
     validThru: validThru || serviceDates[serviceDates.length - 1],
     services,
+    fares,
     // [route, service, block, from terminal, departure seconds, to terminal, arrival seconds, trip ID]; GTFS times
     // (from the service day's noon minus 12 hours; may pass 24:00 for after-midnight sailings).
     trips: rows,

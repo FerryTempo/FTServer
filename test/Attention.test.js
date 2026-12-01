@@ -1,4 +1,4 @@
-import {boatsAreMissing, getAttentionItems, taskItems, timetableItems} from '../src/attention/AttentionItems.js';
+import {boatsAreMissing, fareItems, getAttentionItems, taskItems, timetableItems} from '../src/attention/AttentionItems.js';
 import {gtfsInstant, supersede} from '../src/systems/SystemTimetable.js';
 import {resetSystemState, systemTimetables, updatePositions} from '../src/systems/SystemVessels.js';
 
@@ -42,6 +42,29 @@ describe('Attention items', () => {
     expect(keys({refused: 'no trips'})).toEqual(['refused:kff']);
     expect(keys({failures: 1})).toEqual([]);
     expect(keys({failures: 2})).toEqual(['failed:kff']);
+  });
+
+  test('fares that change in the feed are hidden and listed, and old ones are due a check', async () => {
+    const {faresFor} = await import('../src/systems/SystemFares.js');
+    const feed = (westbound) => ({...current, fares: {'400': [2], '403': [westbound]}});
+    expect(fareItems('kff', feed(13), '2026-12-01')).toEqual([]);
+    expect(faresFor('kff-br', feed(13)).Groups.map((group) => group.Title)).toEqual(['To Seattle', 'From Seattle']);
+
+    expect(fareItems('kff', feed(14), '2026-12-01')).toEqual([{
+      key: 'fares:kff:kff-br',
+      text: 'Kitsap Fast Ferries: its feed\'s fares differ from those listed for Bremerton / Seattle',
+    }]);
+    expect(faresFor('kff-br', feed(14))).toBeNull();
+    expect(faresFor('kff-ki', feed(14))).not.toBeNull();
+    // A free ferry that starts charging is listed too.
+    expect(fareItems('sfb', {...current, fares: {OAS: [2]}}, '2026-12-01').map((item) => item.key)).toEqual(['fares:sfb:sfb-sh']);
+    // A feed without fares can't be checked.
+    expect(fareItems('kff', current, '2026-12-01')).toEqual([]);
+
+    const fares = {'kff-br': {checked: '2026-12-01'}, 'kff-ki': {checked: '2027-01-01'}};
+    expect(fareItems('kff', current, '2027-05-31', fares)).toEqual([]);
+    expect(fareItems('kff', current, '2027-06-01', fares)[0].text)
+        .toBe('Kitsap Fast Ferries: check its fares again (last checked December 1, 2026)');
   });
 
   test('boats are missing only after an hour of sailings without a report', () => {

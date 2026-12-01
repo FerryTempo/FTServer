@@ -49,8 +49,7 @@ export const systemFeeds = {
     url: () => sf511Url('datafeeds', {operator_id: 'SB'}),
     source: '511.org datafeeds, operator SB (San Francisco Bay Ferry)',
     // Trips calling at three terminals (Alameda > Oakland > San Francisco) become one sailing per leg, each on
-    // the route between its two terminals (`legs`). The feed's routes, for its trips, alerts and vehicles.
-    legs: true,
+    // the route between its two terminals. The feed's routes, for its trips, alerts and vehicles.
     routes: {
       'OA': ['sfb-oak', 'sfb-ala', 'sfb-oa'], 'SSF': ['sfb-so', 'sfb-sa', 'sfb-oa'], 'VJO': ['sfb-vj', 'sfb-mi'],
       'HB': ['sfb-hb'], 'RCH': ['sfb-ri'], 'SEA': ['sfb-se'], 'OAS': ['sfb-sh'],
@@ -69,14 +68,13 @@ export const systemFeeds = {
     // two Marin docks have no route and are skipped.
     url: () => sf511Url('datafeeds', {operator_id: 'GF'}),
     source: '511.org datafeeds, operator GF (Golden Gate Ferry)',
-    legs: true,
     routes: {'LSSF': ['ggf-la'], 'SSSF': ['ggf-sa'], 'TBSF': ['ggf-ti'], 'AISF': ['ggf-an'],
       'TRIA': ['ggf-ti', 'ggf-an', 'ggf-sa', 'ggf-la']},
     stops: {'43008': 'GGB', '43000': 'GGB', '43004': 'LRK', '43003': 'SAU', '43007': 'TIB', '43002': 'ANG'},
   },
 };
 
-/** The system's route between two terminals, for `legs` feeds. */
+/** The system's route between two terminals. */
 function legRoute(systemId, from, to) {
   return Object.keys(systemRoutes).find((routeId) => systemRoutes[routeId].system === systemId &&
     systemRoutes[routeId].terminals.includes(from) && systemRoutes[routeId].terminals.includes(to)) || null;
@@ -224,7 +222,7 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   await readRows('trips.txt', (row) => {
     const route = config.routes[row.route_id];
     if (route) {
-      // `legs` feeds name each sailing's route from its terminals.
+      // Each sailing's route comes from its terminals.
       trips.set(row.trip_id, {id: row.trip_id, route, service: row.service_id, block: row.block_id || null, stops: []});
     }
   });
@@ -268,29 +266,21 @@ export async function buildTimetable(systemId, readRows, warn = () => {}) {
   for (const trip of trips.values()) {
     if (!services[trip.service]) continue;
     const stops = trip.stops.sort((first, second) => first.sequence - second.sequence);
-    if (config.legs) {
-      const calls = stops.filter((stop) => stop.terminal);
-      if (calls.length !== stops.length) {
-        throw new Error(`${systemId}: trip with unmapped stops ${stops.map((stop) => stop.stopId).join(' > ')}`);
-      }
-      for (const [from, to] of calls.slice(1).map((stop, index) => [calls[index], stop])) {
-        if (from.terminal === to.terminal) continue;
-        const route = legRoute(systemId, from.terminal, to.terminal);
-        // A leg no route serves is an empty move (Golden Gate's Tiburon to Angel Island).
-        if (!route) {
-          warn(`${systemId}: no route for ${from.terminal} > ${to.terminal} (trip ${trip.id}); skipped`);
-          continue;
-        }
-        rows.push([route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival, trip.id]);
-      }
-      continue;
-    }
-    const from = stops[0];
-    const to = stops[stops.length - 1];
-    if (!from?.terminal || !to?.terminal || from.terminal === to.terminal) {
+    if (stops.length < 2 || stops.some((stop) => !stop.terminal)) {
       throw new Error(`${systemId}: trip with unmapped stops ${stops.map((stop) => stop.stopId).join(' > ')}`);
     }
-    rows.push([trip.route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival, trip.id]);
+    // A trip calling at three terminals is a sailing per leg, each on the route between its two.
+    for (const [from, to] of stops.slice(1).map((stop, index) => [stops[index], stop])) {
+      if (from.terminal === to.terminal) continue;
+      const route = legRoute(systemId, from.terminal, to.terminal);
+      // A leg no route serves is an empty move (Golden Gate's Tiburon to Angel Island; Kitsap's last
+      // Annapolis boat going on to Port Orchard).
+      if (!route) {
+        warn(`${systemId}: no route for ${from.terminal} > ${to.terminal} (trip ${trip.id}); skipped`);
+        continue;
+      }
+      rows.push([route, trip.service, trip.block, from.terminal, from.departure, to.terminal, to.arrival, trip.id]);
+    }
   }
   rows.sort((first, second) => first[0].localeCompare(second[0]) || first[4] - second[4] ||
     first[3].localeCompare(second[3]) || first[1].localeCompare(second[1]));

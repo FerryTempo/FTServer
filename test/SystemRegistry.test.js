@@ -1,0 +1,160 @@
+import {systemFleets} from '../data/systems/SystemFleets.js';
+import {
+  systemNames, systemRouteFTData, systemRoutePositionData, systemRoutes, systemTerminals,
+} from '../data/systems/SystemRoutes.js';
+import routeFTData from '../data/RouteFTData.js';
+import routePositionData from '../data/RoutePositionData.js';
+import {skyPlaces, tideStations} from '../src/environment/EnvironmentData.js';
+import {systemFeeds} from '../src/systems/GtfsTimetableBuilder.js';
+import {addDays, runsOnDay, sailingsOnDay} from '../src/systems/SystemTimetable.js';
+import {
+  applyScheduleRuns, buildSystemData, buildSystemReferenceSchedule, resetSystemState, systemTimetables,
+} from '../src/systems/SystemVessels.js';
+
+/**
+ * What every system in src/systems must have, so a new one is checked as soon as it's registered (the app
+ * repo's add-ferry-system skill; its live checks are in that skill's check_system.py).
+ */
+const systemIds = Object.keys(systemFleets);
+const routesOf = (systemId) => Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
+const wsfPorts = Object.entries(routeFTData).filter(([routeId]) => !systemRoutes[routeId])
+    .flatMap(([, route]) => Object.values(route.portData));
+
+function km([lat1, lon1], [lat2, lon2]) {
+  const radians = Math.PI / 180;
+  return Math.hypot((lat2 - lat1) * 111.2, (lon2 - lon1) * 111.2 * Math.cos(((lat1 + lat2) / 2) * radians));
+}
+
+function duplicates(values) {
+  return values.filter((value, index) => values.indexOf(value) !== index);
+}
+
+describe('Every system', () => {
+  test('is registered everywhere', () => {
+    const ids = [...systemIds].sort();
+    expect([...new Set(Object.values(systemRoutes).map((route) => route.system))].sort()).toEqual(ids);
+    expect(Object.keys(systemFeeds).sort()).toEqual(ids);
+    expect(Object.keys(systemTimetables).sort()).toEqual(ids);
+    expect(Object.keys(systemNames).filter((id) => id !== 'wsf').sort()).toEqual(ids);
+    for (const routeId of Object.keys(systemRoutes)) {
+      expect(routeFTData[routeId]).toEqual(systemRouteFTData[routeId]);
+      expect(routePositionData[routeId]).toEqual(systemRoutePositionData[routeId]);
+    }
+  });
+
+  test('has terminals of its own, apart from WSF\'s by ID, abbreviation and name', () => {
+    const terminals = Object.entries(systemTerminals);
+    for (const [abbrev, terminal] of terminals) {
+      expect(terminal.TerminalAbbrev).toBe(abbrev);
+      expect(terminal.TerminalID).toBeGreaterThan(9000);
+    }
+    const all = (field) => [
+      ...terminals.map(([, terminal]) => terminal[field]),
+      ...new Set(wsfPorts.map((port) => port[field])),
+    ].map((value) => String(value).toLowerCase());
+    expect(duplicates(all('TerminalID'))).toEqual([]);
+    expect(duplicates(all('TerminalAbbrev'))).toEqual([]);
+    expect(duplicates(all('TerminalName'))).toEqual([]);
+  });
+
+  test('has boats with their own IDs, and one position each on a route', () => {
+    const fleet = Object.values(systemFleets).flat();
+    expect(duplicates(fleet.map((boat) => boat.vesselId))).toEqual([]);
+    expect(duplicates(fleet.filter((boat) => boat.mmsi).map((boat) => String(boat.mmsi)))).toEqual([]);
+    for (const systemId of systemIds) {
+      expect(systemFleets[systemId].length).toBeGreaterThan(0);
+      for (const boat of systemFleets[systemId]) {
+        expect(boat.vesselId).toBeGreaterThan(9000);
+        if (boat.mmsi) expect(String(boat.mmsi)).toMatch(/^\d{9}$/);
+        for (const routeId of boat.routes || []) expect(routesOf(systemId)).toContain(routeId);
+      }
+      for (const routeId of routesOf(systemId)) {
+        const boats = systemFleets[systemId].filter((boat) => !boat.routes || boat.routes.includes(routeId));
+        expect([routeId, duplicates(boats.map((boat) => boat.slot))]).toEqual([routeId, []]);
+      }
+    }
+  });
+});
+
+describe.each(Object.entries(systemRoutes))('%s', (routeId, route) => {
+  const timetable = systemTimetables[route.system];
+  const sailings = timetable.trips.filter((trip) => trip[0] === routeId);
+
+  test('has its system\'s time zone, and a path between its docks', () => {
+    expect(route.timeZone).toBe(timetable.timeZone);
+    expect(route.terminals).toHaveLength(2);
+    expect(route.path.length).toBeGreaterThan(1);
+    const docks = route.terminals.map((abbrev) => [systemTerminals[abbrev].lat, systemTerminals[abbrev].lon]);
+    // First dock first: progress and dead reckoning follow the path.
+    expect(km(route.path[0], docks[0])).toBeLessThan(0.3);
+    expect(km(route.path[route.path.length - 1], docks[1])).toBeLessThan(0.3);
+  });
+
+  test('has sailings between its docks, and a crossing time that\'s one of theirs', () => {
+    expect(sailings.length).toBeGreaterThan(0);
+    for (const [, , , from, departure, to, arrival] of sailings) {
+      expect([...route.terminals].sort()).toEqual([from, to].sort());
+      expect(arrival).toBeGreaterThan(departure);
+    }
+    const crossings = sailings.map(([, , , , departure, , arrival]) => arrival - departure);
+    expect(route.defaultCrossingSeconds).toBeGreaterThanOrEqual(Math.min(...crossings));
+    expect(route.defaultCrossingSeconds).toBeLessThanOrEqual(Math.max(...crossings));
+  });
+});
+
+describe.each(systemIds)('%s with no boat seen', (systemId) => {
+  const timetable = systemTimetables[systemId];
+  const routeIds = routesOf(systemId);
+  // The bundled timetable's last two weeks, so this doesn't depend on today's date.
+  const days = Array.from({length: 14}, (_, index) => addDays(timetable.validThru, index - 14));
+
+  beforeEach(() => resetSystemState());
+
+  test('every sailing is served, with a run for its schedule path', () => {
+    for (const day of days) {
+      const runs = runsOnDay(timetable, routeIds, day);
+      for (const routeId of routeIds) {
+        expect(runs[routeId].map((sailing) => [sailing.departure, sailing.from]).sort())
+            .toEqual(sailingsOnDay(timetable, routeId, day).map((sailing) => [sailing.departure, sailing.from]).sort());
+        expect(runs[routeId].every((sailing) => sailing.run > 0)).toBe(true);
+      }
+    }
+  });
+
+  test('ports list every scheduled sailing\'s run, today and tomorrow', () => {
+    const noon = (Date.parse(`${days[0]}T20:00:00Z`)) / 1000;
+    const {vessels, schedules} = buildSystemData(noon);
+    expect(vessels.filter((vessel) => routeIds.includes(vessel.OpRouteAbbrev[0]))).toEqual([]);
+    const data = Object.fromEntries(routeIds.map((routeId) => [routeId, structuredClone(systemRouteFTData[routeId])]));
+    applyScheduleRuns(data, noon);
+    for (const routeId of routeIds) {
+      for (const port of Object.values(data[routeId].portData)) {
+        const times = schedules[routeId].TerminalCombos.find((combo) => combo.DepartingTerminalID === port.TerminalID).Times;
+        const listed = port.PortScheduleRuns.map(([departure]) => `/Date(${departure * 1000}-0000)/`);
+        for (const {DepartingTime} of times) expect(listed).toContain(DepartingTime);
+      }
+    }
+  });
+
+  test('its reference schedule leaves from its ports by the names the app looks for', () => {
+    const noon = (Date.parse(`${days[0]}T20:00:00Z`)) / 1000;
+    for (const routeId of routeIds) {
+      const labels = systemRoutes[routeId].terminals.map((abbrev) => systemTerminals[abbrev].label);
+      const reference = buildSystemReferenceSchedule(routeId, noon);
+      for (const group of reference.SailingGroups) {
+        // The app takes the first port (west/north first) whose name is in the description, so "Seattle"
+        // can't come before "West Seattle", nor "San Francisco" before "South San Francisco".
+        const found = labels.find((label) => group.SailingDescription.toLowerCase().includes(label.toLowerCase()));
+        expect([routeId, `Leave ${found}`]).toEqual([routeId, group.SailingDescription]);
+      }
+    }
+  });
+});
+
+describe('Tides and sky', () => {
+  test.each([...Object.entries(tideStations), ...Object.entries(skyPlaces)])('%s has its place and zone', (_, resource) => {
+    expect(resource.label).toBeTruthy();
+    expect(() => new Intl.DateTimeFormat('en-US', {timeZone: resource.timeZone})).not.toThrow();
+    expect(resource.id || Number.isFinite(resource.latitude)).toBeTruthy();
+  });
+});

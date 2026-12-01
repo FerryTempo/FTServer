@@ -1,9 +1,9 @@
 /**
  * Builds data/systems/<system>-timetable.json from each system's published GTFS, for the ferry systems
- * WSDOT doesn't serve (src/systems). The server also refreshes them weekly from the feeds
+ * WSDOT doesn't serve (src/systems). The server also refreshes them daily from the feeds
  * (src/systems/TimetableRefresh.js); rerun this to update the bundled copies:
  *
- *   node scripts/build-system-timetables.js kcwt=<dir> sif=<dir> kff=<dir> sfb=<dir>
+ *   node scripts/build-system-timetables.js <system>=<gtfs-dir> ...
  *
  * Any of the systems, each with its unzipped feed: the URLs in src/systems/GtfsTimetableBuilder.js
  * (systemFeeds; 511's need SF511_API_KEY).

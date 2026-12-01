@@ -147,12 +147,8 @@ gap-free successor, its update rejected or failing twice in a row, a route with 
 during an hour or more of sailings, or `SF511_API_KEY` not set. Other tasks are in `data/MaintenanceTasks.js`;
 remove each when it's done. The page and the file are public, so keep them free of private details.
 
-New items also go to the owner's phone, as one notification between 8:00 and 21:00 Pacific, checked every 15
-minutes. Dated ones go again 3 days before. An item has to be gone for a day before it alerts again. Set:
-
-- `OWNER_DEVICE_ID`: the phone's FerryTempo device ID (the app's `remoteNotificationDeviceID` setting). The
-  phone must have registered for Sailing Pings. Keep the ID private: it identifies the phone's pings. Sent
-  alerts are kept in `NOTIFICATION_DB_PATH`.
+A daily scheduled task in the Claude app reads the list, looks into it and reports; dated items are highlighted
+from 3 days before.
 
 ## Push notifications
 

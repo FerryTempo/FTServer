@@ -1,7 +1,7 @@
 /**
  * What needs the owner's attention: problems the server can see (other systems' timetables, keys and live
  * boats), which clear themselves, and data/MaintenanceTasks.js. Shown on the public home page, so items
- * hold no keys, error text or private details. OwnerAlerts.js sends them to the owner's phone.
+ * hold no keys, error text or private details. A daily scheduled task in the Claude app reads it.
  */
 import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
 import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';
@@ -13,7 +13,7 @@ import {refreshProblems} from '../systems/TimetableRefresh.js';
 
 export const OWNER_TIME_ZONE = 'America/Los_Angeles';
 const TIMETABLE_WARNING_DAYS = 14;
-// Items with a date alert again this long before it.
+// Items with a date are highlighted from this long before it.
 const SOON_DAYS = 3;
 // One failed download is often passing; two are a day apart.
 const FAILURES_BEFORE_ITEM = 2;

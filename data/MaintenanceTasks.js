@@ -1,7 +1,7 @@
 /**
- * Things to do that the server can't check for itself (src/attention), shown on its home page and sent to
- * the owner's phone. This file and the page are public: nothing private, and no detail about security work.
- * `due` is 'YYYY-MM-DD' (Pacific), or null for no date. Remove a task when it's done; a changed `id` alerts again.
+ * Things to do that the server can't check for itself (src/attention), shown on its home page, which
+ * a daily scheduled task in the Claude app reads. This file and the page are public: nothing private, and no
+ * detail about security work. `due` is 'YYYY-MM-DD' (Pacific), or null for no date. Remove a task when it's done.
  */
 export const maintenanceTasks = [
   {

@@ -1,6 +1,4 @@
 import {boatsAreMissing, getAttentionItems, taskItems, timetableItems} from '../src/attention/AttentionItems.js';
-import OwnerAlerts from '../src/attention/OwnerAlerts.js';
-import NotificationStore from '../src/notifications/NotificationStore.js';
 import {gtfsInstant, supersede} from '../src/systems/SystemTimetable.js';
 import {resetSystemState, systemTimetables, updatePositions} from '../src/systems/SystemVessels.js';
 
@@ -91,85 +89,5 @@ describe('Attention items', () => {
     expect(task('2026-12-20')).toEqual({key: 'task:a', text: 'Do it (due December 20, 2026)', soon: false, overdue: false});
     expect(task('2026-12-13')).toMatchObject({soon: true, overdue: false});
     expect(task('2026-12-09')).toMatchObject({soon: true, overdue: true});
-  });
-});
-
-describe('OwnerAlerts', () => {
-  const noon = pacific('2026-12-01', 12);
-  const day = 24 * 3600;
-  const item = {key: 'a', text: 'First'};
-  let store;
-  let sent;
-  let result;
-  const alerts = (deviceId = 'owner') => new OwnerAlerts(store, {
-    sendNotification: async (token, payload, options) => {
-      sent.push({token, body: payload.body, ...options});
-      return result;
-    },
-  }, null, deviceId);
-  const register = (deviceId) => store.upsertPushToken(
-      {deviceId, platform: 'ios', token: `${deviceId}-token`, environment: 'production'});
-
-  beforeEach(() => {
-    store = new NotificationStore(':memory:');
-    sent = [];
-    result = {sent: true};
-    register('someone-else');
-    register('owner');
-  });
-  afterEach(() => store.close());
-
-  test('new items go once, together, to the owner\'s phone only, and not again after a restart', async () => {
-    expect(await alerts().check([item, {key: 'b', text: 'Second'}], noon)).toBe(true);
-    expect(sent).toEqual([{token: 'owner-token', body: 'First\nSecond', platform: 'ios', environment: 'production'}]);
-    expect(await alerts().check([item, {key: 'b', text: 'Second'}], noon + 900)).toBe(false);
-    expect(sent).toHaveLength(1);
-  });
-
-  test('without the owner\'s phone nothing is sent', async () => {
-    expect(await alerts('').check([item], noon)).toBe(false);
-    expect(await alerts('unregistered').check([item], noon)).toBe(false);
-    expect(sent).toEqual([]);
-    expect(alerts('').status()).toMatch(/OWNER_DEVICE_ID/);
-    expect(alerts('unregistered').status()).toMatch(/registered/);
-    expect(alerts().status()).toBe('set up');
-  });
-
-  test('a dated item alerts again in its last days', async () => {
-    await alerts().check([item], noon);
-    expect(await alerts().check([{...item, soon: true}], noon + day)).toBe(true);
-    expect(await alerts().check([{...item, soon: true}], noon + day + 900)).toBe(false);
-  });
-
-  test('an item alerts again only after it has been gone for a day', async () => {
-    const owner = alerts();
-    await owner.check([item], noon);
-    await owner.check([item], noon + (3 * day));
-    await owner.check([], noon + (3 * day) + 900);
-    expect(await owner.check([item], noon + (3 * day) + 1800)).toBe(false);
-    await owner.check([], noon + (5 * day));
-    expect(await owner.check([item], noon + (5 * day) + 900)).toBe(true);
-  });
-
-  test('alerts wait for daytime, and a failed one is sent again', async () => {
-    expect(await alerts().check([item], pacific('2026-12-01', 3))).toBe(false);
-    expect(await alerts().check([item], pacific('2026-12-01', 21))).toBe(false);
-    expect(sent).toEqual([]);
-    result = {sent: false, disabled: true};
-    expect(await alerts().check([item], noon)).toBe(false);
-    result = {sent: true};
-    expect(await alerts().check([item], noon + 900)).toBe(true);
-  });
-
-  test('an invalid token is turned off', async () => {
-    result = {sent: false, invalidToken: true, reason: 'Unregistered'};
-    await alerts().check([item], noon);
-    expect(alerts().status()).toMatch(/registered/);
-  });
-
-  test('a long list is cut short', async () => {
-    await alerts().check(Array.from({length: 8}, (_, index) => ({key: `${index}`, text: `Item ${index}`})), noon);
-    expect(sent[0].body.split('\n')).toHaveLength(7);
-    expect(sent[0].body).toMatch(/And 2 more/);
   });
 });

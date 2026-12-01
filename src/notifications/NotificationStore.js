@@ -98,15 +98,6 @@ class NotificationStore {
     });
   }
 
-  /** A device's push registration ({token, platform, environment}), or undefined if none works. */
-  getPushToken(deviceId) {
-    return this.db.prepare(`
-      SELECT token, platform, environment
-      FROM PushTokens
-      WHERE deviceId = ? AND disabled = 0
-    `).get(deviceId);
-  }
-
   createSubscription(subscription) {
     // One ping per device and sailing: a repeat replaces the earlier one (repeated Set taps
     // and lost unsubscribes had left duplicates, each sending the same ping).

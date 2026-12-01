@@ -1,4 +1,6 @@
-import {gtfsInstant, localParts, sailingDayOf, sailingsOnDay} from '../src/systems/SystemTimetable.js';
+import {
+  gtfsInstant, lastDateOn, localParts, sailingDayOf, sailingsOnDay, supersede, timetableCovers, timetableOn,
+} from '../src/systems/SystemTimetable.js';
 import {
   applySystemAlerts,
   buildSystemData,
@@ -230,6 +232,81 @@ describe('TimetableRefresh', () => {
     const withoutVashon = {...current, trips: current.trips.filter((trip) => trip[0] !== 'kcwt-vi')};
     expect(refusal(current, withoutVashon)).toBe('no trips for kcwt-vi');
     expect(refusal(current, {...current, feedVersion: 'next'})).toBeNull();
+  });
+});
+
+describe('Timetable changeover', () => {
+  // A daily 10:00 and a 24:30 (the next morning's 0:30), an hour later in each version.
+  const timetable = (feedVersion, start, end, shift = 0) => ({
+    system: 'test', timeZone: NY, feedVersion, validFrom: start, validThru: end,
+    services: {daily: {days: [1, 1, 1, 1, 1, 1, 1], start, end, add: [], remove: []}},
+    trips: [36000, 88200].map((time) => ['r', 'daily', null, 'A', time + shift, 'B', time + shift + 600, null]),
+  });
+  const hours = (timetables, day) => sailingsOnDay(timetables, 'r', day)
+      .map((sailing) => localParts(sailing.departure, NY).seconds / 3600);
+  const old = timetable('old', '2026-09-13', '2026-12-12');
+  const next = timetable('next', '2026-12-13', '2027-03-13', 3600);
+
+  test('the old timetable runs until the new one starts, its last night included', () => {
+    const both = supersede(old, next, '2026-12-01');
+    expect(hours(both, '2026-12-01')).toEqual([10, 0.5]);
+    expect(hours(both, '2026-12-12')).toEqual([10, 0.5]);
+    expect(hours(both, '2026-12-13')).toEqual([11, 1.5]);
+    expect(timetableCovers(both, '2026-12-01')).toBe(true);
+    expect(timetableCovers(both, '2026-12-13')).toBe(true);
+    expect([lastDateOn(both, '2026-12-01'), lastDateOn(both, '2026-12-13')]).toEqual(['2026-12-12', '2027-03-13']);
+  });
+
+  test('an overlap ends the old one early; a gap between the two stays empty', () => {
+    expect(lastDateOn(supersede(old, timetable('early', '2026-12-06', '2027-03-13'), '2026-12-01'), '2026-12-01'))
+        .toBe('2026-12-05');
+    const late = supersede(old, timetable('late', '2026-12-20', '2027-03-13'), '2026-12-01');
+    expect(lastDateOn(late, '2026-12-01')).toBe('2026-12-12');
+    expect(timetableCovers(late, '2026-12-15')).toBe(false);
+  });
+
+  test('a feed dated from today whose services start later waits for them', () => {
+    const published = {...next, validFrom: '2026-12-01'};
+    expect(timetableOn(supersede(old, published, '2026-12-01'), '2026-12-12').feedVersion).toBe('old');
+  });
+
+  test('a new version of a waiting timetable replaces it, and keeps the one in use', () => {
+    const revised = supersede(supersede(old, next, '2026-12-01'), timetable('revised', '2026-12-20', '2027-03-13'),
+        '2026-12-02');
+    expect(revised.previous).toEqual(old);
+  });
+
+  test('replacing a timetable on its first day keeps the night before; after that, nothing', () => {
+    const both = supersede(old, next, '2026-12-01');
+    const firstDay = supersede(both, {...next, feedVersion: 'fixed'}, '2026-12-13');
+    expect(timetableOn(firstDay, '2026-12-12').feedVersion).toBe('old');
+    expect(timetableOn(firstDay, '2026-12-13').feedVersion).toBe('fixed');
+    expect(supersede(both, {...next, feedVersion: 'fixed'}, '2026-12-14').previous).toBeUndefined();
+    const later = supersede(both, timetable('later', '2026-12-20', '2027-03-13'), '2026-12-13');
+    expect(['2026-12-12', '2026-12-13', '2026-12-20'].map((day) => timetableOn(later, day).feedVersion))
+        .toEqual(['old', 'next', 'later']);
+  });
+
+  test('a changed feed with the same version isn\'t read from the old one\'s cached days', () => {
+    expect(hours(old, '2026-12-05')).toEqual([10, 0.5]);
+    expect(hours(timetable('old', '2026-09-13', '2026-12-12', 3600), '2026-12-05')).toEqual([11, 1.5]);
+  });
+
+  test('the reference schedule ends the day before a waiting timetable starts', () => {
+    const current = systemTimetables.kcwt;
+    const start = '2026-12-13';
+    const waiting = {...current, feedVersion: 'next', validFrom: start};
+    try {
+      systemTimetables.kcwt = supersede(current, waiting, '2026-12-02');
+      const schedule = buildSystemReferenceSchedule('kcwt-ws', at('12:00'));
+      expect(schedule.FeedVersion).toBe(current.feedVersion);
+      expect(schedule.SailingGroups[0].ActiveDateRanges).toEqual([{
+        DateFrom: Date.parse(`${current.validFrom}T12:00:00Z`) / 1000,
+        DateThru: Date.parse('2026-12-12T12:00:00Z') / 1000,
+      }]);
+    } finally {
+      systemTimetables.kcwt = current;
+    }
   });
 });
 

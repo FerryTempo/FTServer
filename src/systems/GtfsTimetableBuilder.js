@@ -1,7 +1,7 @@
 /**
  * Builds a system timetable (the shape of data/systems/<system>-timetable.json, read by SystemTimetable.js)
  * from the system's published GTFS: only its ferry routes' trips, each as one sailing between terminals.
- * Used by scripts/build-system-timetables.js (an unzipped feed) and TimetableRefresh.js (the zip, weekly).
+ * Used by scripts/build-system-timetables.js (an unzipped feed) and TimetableRefresh.js (the zip, daily).
  */
 import fs from 'fs';
 import path from 'path';

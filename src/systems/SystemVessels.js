@@ -13,7 +13,9 @@ import path from 'path';
 import {fileURLToPath} from 'url';
 import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
-import {addDays, localParts, sailingDayOf, sailingsOnDay, timetableCovers} from './SystemTimetable.js';
+import {
+  addDays, lastDateOn, localParts, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
+} from './SystemTimetable.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'systems');
 
@@ -558,9 +560,11 @@ export function buildSystemReferenceSchedule(routeId, now) {
     sailingsOnDay(timetable, routeId, day).filter((sailing) => sailing.from === from)
         .map((sailing) => timeDisplay(sailing.departure, timetable.timeZone)) :
     [];
+  // Through the day before any waiting timetable starts: the app keeps a schedule until then.
+  const inUse = timetableOn(timetable, today);
   const range = [{
-    DateFrom: Date.parse(`${timetable.validFrom}T12:00:00Z`) / 1000,
-    DateThru: Date.parse(`${timetable.validThru}T12:00:00Z`) / 1000,
+    DateFrom: Date.parse(`${inUse.validFrom}T12:00:00Z`) / 1000,
+    DateThru: Date.parse(`${lastDateOn(timetable, today)}T12:00:00Z`) / 1000,
   }];
   const group = (from, dayOp, list) => ({
     SailingDescription: `Leave ${systemTerminals[from].label}`,
@@ -585,10 +589,14 @@ export function buildSystemReferenceSchedule(routeId, now) {
   return {
     routeId,
     Description: route.routeName,
-    Source: timetable.source,
-    FeedVersion: timetable.feedVersion,
+    Source: inUse.source,
+    FeedVersion: inUse.feedVersion,
     SailingGroups: groups,
   };
+}
+
+function timetableDebug({feedVersion, validFrom, validThru, previous}) {
+  return {feedVersion, validFrom, validThru, ...(previous && {previous: timetableDebug(previous)})};
 }
 
 /**
@@ -599,7 +607,7 @@ export function buildSystemReferenceSchedule(routeId, now) {
  */
 export function getSystemDebug(now) {
   return Object.fromEntries(Object.entries(systemFleets).map(([systemId, fleet]) => [systemId, {
-    timetable: (({feedVersion, validFrom, validThru}) => ({feedVersion, validFrom, validThru}))(systemTimetables[systemId]),
+    timetable: timetableDebug(systemTimetables[systemId]),
     message: systemMessages[systemId] || null,
     feedAlerts: feedAlerts[systemId] || {},
     boats: fleet.map((boat) => {

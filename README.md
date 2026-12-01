@@ -103,8 +103,8 @@ Routes `kcwt-ws`, `kcwt-vi`, `sif` and Kitsap's `kff-br`, `kff-ki`, `kff-so` (fa
 come from `src/systems`, not WSDOT, and are served like WSF's:
 
 - **Timetables:** built from each system's GTFS (`src/systems/GtfsTimetableBuilder.js`, feed URLs there).
-  The server downloads and rebuilds them weekly (`TimetableRefresh.js`; saved under `STATE_DIR/systems`) and
-  logs when one runs out within 14 days. `data/systems/<system>-timetable.json` are the bundled fallbacks:
+  The server downloads and rebuilds them daily (`TimetableRefresh.js`; saved under `STATE_DIR/systems`), keeps the current one until
+  a new one's first day, and logs when one runs out within 14 days. `data/systems/<system>-timetable.json` are the bundled fallbacks:
   `node scripts/build-system-timetables.js <kcm-gtfs-dir> <sif-gtfs-dir>` updates them.
 - **Positions:** the Water Taxis from WSDOT VesselWatch's Water Taxi layer (`VesselsKCM.ashx`, polled every
   10 s), the Staten Island ferries from AIS (the AIS worker forwards their MMSIs, `data/systems/SystemFleets.js`).

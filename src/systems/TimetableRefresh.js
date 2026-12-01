@@ -1,17 +1,18 @@
 /**
- * Keeps the systems' timetables current: weekly, each system's GTFS feed is downloaded and rebuilt
- * (GtfsTimetableBuilder.js); a changed timetable replaces the one in use and is saved under STATE_DIR, so a
- * restart keeps it. The bundled data/systems files are the fallback. A rebuilt timetable missing a route the
+ * Keeps the systems' timetables current: daily, each system's GTFS feed is downloaded and rebuilt
+ * (GtfsTimetableBuilder.js); a changed timetable replaces the one in use from its first day (until then the
+ * old one stays, as its `previous`) and is saved under STATE_DIR, so a restart keeps both. The bundled data/systems files are the fallback. A rebuilt timetable missing a route the
  * current one has is refused (a feed format change shouldn't empty a route).
  */
 import fs from 'fs';
 import path from 'path';
 import fetch from 'node-fetch';
 import {buildTimetable, systemFeeds, zipReader} from './GtfsTimetableBuilder.js';
+import {sailingDayOf, supersede} from './SystemTimetable.js';
 import {systemTimetables} from './SystemVessels.js';
 import {redactKeys} from './SF511.js';
 
-const REFRESH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FIRST_REFRESH_DELAY_MS = 2 * 60 * 1000;
 const EXPIRY_WARNING_DAYS = 14;
 
@@ -67,20 +68,23 @@ export async function refreshTimetable(systemId, logger) {
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   const rebuilt = await buildTimetable(systemId, zipReader(Buffer.from(await response.arrayBuffer())));
-  const reason = refusal(systemTimetables[systemId], rebuilt);
+  const {previous: _, ...current} = systemTimetables[systemId];
+  const reason = refusal(current, rebuilt);
   if (reason) {
     if (reason !== 'unchanged') logger.error(`${systemId} timetable refresh refused: ${reason}`);
     return false;
   }
-  systemTimetables[systemId] = rebuilt;
+  const today = sailingDayOf(Date.now() / 1000, rebuilt.timeZone);
+  const updated = supersede(systemTimetables[systemId], rebuilt, today);
+  systemTimetables[systemId] = updated;
   const file = savedPath(systemId);
   if (file) {
     fs.mkdirSync(path.dirname(file), {recursive: true});
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(rebuilt));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(updated));
     fs.renameSync(`${file}.tmp`, file);
   }
   logger.info(`${systemId} timetable updated: ${rebuilt.feedVersion}, ${rebuilt.trips.length} trips, ` +
-    `${rebuilt.validFrom} to ${rebuilt.validThru}`);
+    `${rebuilt.validFrom} to ${rebuilt.validThru}${updated.previous ? ', keeping the last until it starts' : ''}`);
   return true;
 }
 
@@ -93,7 +97,7 @@ function warnIfExpiring(logger, now = Date.now()) {
   }
 }
 
-/** Load saved timetables, then refresh every system weekly (the first shortly after startup). */
+/** Load saved timetables, then refresh every system daily (the first shortly after startup). */
 export function startTimetableRefresh(logger) {
   loadSavedTimetables(logger);
   const refreshAll = () => {

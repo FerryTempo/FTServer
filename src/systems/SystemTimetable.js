@@ -93,6 +93,59 @@ export function serviceRuns(service, isoDate) {
 }
 
 /**
+ * The first date a timetable applies: its feed's first date, or its first service's when that's later
+ * (feeds are often published before they start).
+ * @param {object} timetable - A system timetable.
+ * @return {string} 'YYYY-MM-DD'.
+ */
+export function startOf(timetable) {
+  const first = Object.values(timetable.services)
+      .flatMap((service) => [...(service.days.some(Boolean) ? [service.start] : []), ...service.add])
+      .filter(Boolean).sort()[0];
+  return first > timetable.validFrom ? first : timetable.validFrom;
+}
+
+/**
+ * The timetable for a date: the one it replaces (`previous`, see supersede) until it starts.
+ * @param {object} timetable - A system timetable.
+ * @param {string} isoDate - Date.
+ * @return {object} The timetable in use that date.
+ */
+export function timetableOn(timetable, isoDate) {
+  return timetable.previous && isoDate < startOf(timetable) ? timetableOn(timetable.previous, isoDate) : timetable;
+}
+
+/**
+ * The last date of the timetable in use on a date: its own, or the day before the next one starts.
+ * @param {object} timetable - A system timetable.
+ * @param {string} isoDate - Date.
+ * @return {string} 'YYYY-MM-DD'.
+ */
+export function lastDateOn(timetable, isoDate) {
+  let last = timetable.validThru;
+  for (let next = timetable; next.previous && isoDate < startOf(next); next = next.previous) {
+    const dayBefore = addDays(startOf(next), -1);
+    last = next.previous.validThru < dayBefore ? next.previous.validThru : dayBefore;
+  }
+  return last;
+}
+
+/**
+ * A new timetable that keeps the one in use until it starts, and through its first sailing day, whose
+ * small hours are the day before's service. One that hadn't started is dropped: the new one replaces it.
+ * @param {object} current - The timetable being replaced.
+ * @param {object} next - The new one.
+ * @param {string} sailingDay - Today, 'YYYY-MM-DD'.
+ * @return {object} The new timetable, with `previous` while it's needed.
+ */
+export function supersede(current, next, sailingDay) {
+  const {previous: _, ...replacement} = next;
+  if (startOf(replacement) < sailingDay) return replacement;
+  const inUse = timetableOn(current, sailingDay);
+  return {...replacement, previous: inUse.previous ? supersede(inUse.previous, inUse, sailingDay) : inUse};
+}
+
+/**
  * A route's sailings in one sailing day, by departure.
  * @param {object} timetable - A system timetable.
  * @param {string} routeId - Route.
@@ -101,15 +154,18 @@ export function serviceRuns(service, isoDate) {
  */
 export function sailingsOnDay(timetable, routeId, sailingDay) {
   // Polled every few seconds for the same days: keep each day's list (a few hundred at most).
-  const cacheKey = `${timetable.system}|${timetable.feedVersion}|${routeId}|${sailingDay}`;
-  if (!sailingCache.has(cacheKey)) {
-    if (sailingCache.size > 500) sailingCache.clear();
-    sailingCache.set(cacheKey, computeSailingsOnDay(timetable, routeId, sailingDay));
+  // Kept by timetable, not feed version: a feed can change without a new version.
+  if (!sailingCache.has(timetable)) sailingCache.set(timetable, new Map());
+  const days = sailingCache.get(timetable);
+  const cacheKey = `${routeId}|${sailingDay}`;
+  if (!days.has(cacheKey)) {
+    if (days.size > 500) days.clear();
+    days.set(cacheKey, computeSailingsOnDay(timetable, routeId, sailingDay));
   }
-  return sailingCache.get(cacheKey);
+  return days.get(cacheKey);
 }
 
-const sailingCache = new Map();
+const sailingCache = new WeakMap();
 
 function computeSailingsOnDay(timetable, routeId, sailingDay) {
   const {timeZone} = timetable;
@@ -118,8 +174,9 @@ function computeSailingsOnDay(timetable, routeId, sailingDay) {
   const sailings = [];
   // Service dates around the day: GTFS days start at midnight, and times can pass 24:00.
   for (const serviceDate of [addDays(sailingDay, -1), sailingDay, addDays(sailingDay, 1)]) {
-    for (const [route, serviceId, block, from, departure, to, arrival, tripId] of timetable.trips) {
-      if (route !== routeId || !serviceRuns(timetable.services[serviceId], serviceDate)) continue;
+    const {trips, services} = timetableOn(timetable, serviceDate);
+    for (const [route, serviceId, block, from, departure, to, arrival, tripId] of trips) {
+      if (route !== routeId || !serviceRuns(services[serviceId], serviceDate)) continue;
       const departureInstant = gtfsInstant(serviceDate, departure, timeZone);
       if (departureInstant < dayStart || departureInstant >= dayEnd) continue;
       sailings.push({
@@ -136,13 +193,14 @@ function computeSailingsOnDay(timetable, routeId, sailingDay) {
 }
 
 /**
- * Whether the timetable covers a day (between its feed's first and last dates).
+ * Whether the timetable in use on a day covers it (between its feed's first and last dates).
  * @param {object} timetable - A system timetable.
  * @param {string} sailingDay - 'YYYY-MM-DD'.
  * @return {boolean} True when covered.
  */
 export function timetableCovers(timetable, sailingDay) {
-  return sailingDay >= timetable.validFrom && sailingDay <= timetable.validThru;
+  const {validFrom, validThru} = timetableOn(timetable, sailingDay);
+  return sailingDay >= validFrom && sailingDay <= validThru;
 }
 
 export const SECONDS_PER_DAY = DAY_SECONDS;

@@ -296,6 +296,34 @@ describe('SystemVessels', () => {
     expect(localTime(record.ScheduledDeparture)).toBe('13:30');
   });
 
+  test('moving between berths isn\'t leaving: only progress toward the other terminal is', () => {
+    // Marchi at St. George, 2 December 2026 (its AIS): up to 1.02 km out at 9.7 knots, never more than 0.15 km
+    // closer to Whitehall, back at 14:27; then its real departure at 14:39:35, 0.93 km closer.
+    const MARCHI = 366952870;
+    const report = ([hhmmss, lat, lon, speed]) => {
+      const time = at(hhmmss.slice(0, 5)) + Number(hhmmss.slice(6));
+      updatePositions('sif', [position(MARCHI, {lat, lon}, time, speed, 90)]);
+      return boatRecord(buildSystemData(time), 'Sen. John J. Marchi');
+    };
+    report(['14:10:11', 40.64274, -74.07141, 0]);
+    expect(report(['14:12:20', 40.64274, -74.07141, 0])).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'STG'});
+    for (const move of [
+      ['14:15:21', 40.64275, -74.07114, 0.4],
+      ['14:16:51', 40.64292, -74.07028, 5.1],
+      ['14:17:25', 40.64316, -74.06793, 9],
+      ['14:19:25', 40.64119, -74.06523, 1.1],
+      ['14:21:19', 40.63744, -74.06395, 6.4],
+      ['14:24:46', 40.64316, -74.06738, 9.7],
+      ['14:27:29', 40.64383, -74.07096, 2],
+      ['14:28:00', 40.64370, -74.07155, 0.2],
+    ]) {
+      expect(report(move)).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'STG'});
+    }
+    const left = report(['14:39:35', 40.64801, -74.06037, 12.2]);
+    expect(left).toMatchObject({AtDock: false, DepartingTerminalAbbrev: 'STG'});
+    expect(localTime(left.ScheduledDeparture)).toBe('14:30');
+  });
+
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
     expect(buildSystemData(at('07:25')).vessels).toHaveLength(1);

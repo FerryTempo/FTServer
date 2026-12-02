@@ -8,7 +8,9 @@ const seattle = (hhmm) => {
   const [hours, minutes] = hhmm.split(':').map(Number);
   return gtfsInstant(DAY, (hours * 3600) + (minutes * 60), 'America/Los_Angeles');
 };
-const [wsMiddleLat, wsMiddleLon] = systemRoutes['kcwt-ws'].path[Math.floor(systemRoutes['kcwt-ws'].path.length / 2)];
+// Mid-crossing: half way between the terminals (the path's middle entry is at Pier 50).
+const [wsMiddleLat, wsMiddleLon] = [(systemTerminals.SCR.lat + systemTerminals.P50.lat) / 2,
+  (systemTerminals.SCR.lon + systemTerminals.P50.lon) / 2];
 const today = {
   'kcwt-ws': [{from: 'SCR', departure: seattle('16:25')}, {from: 'P50', departure: seattle('16:45')},
     {from: 'SCR', departure: seattle('17:05')}],

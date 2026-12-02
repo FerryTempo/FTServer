@@ -69,6 +69,29 @@ const UNLISTED_SAILING_SECONDS = 45 * 60;
 // departure time is its first report off the berth.
 const LEAVE_CONFIRM_KM = 0.8;
 const LEAVE_CONFIRM_KNOTS = 6;
+// On a route, distance and speed are measured as progress toward the route's other terminal: a boat moving
+// between berths or to a layup spot isn't crossing (Marchi at St. George, 2 December 2026: 1.02 km out at up to
+// 9.7 knots, never more than 0.15 km closer to Whitehall; real departures were 0.93 km closer at their first
+// report). Beyond LEAVE_FAR_KM it has left, whichever way (Solano's layover berth, 1.8 km from Pier 50).
+const LEAVE_MOVING_PROGRESS_KM = 0.3;
+const LEAVE_FAR_KM = 1.5;
+
+// Whether a docked boat off its berth has left: by its progress toward the far terminal of any of its system's
+// routes from this dock (several share Pier 50).
+function hasLeft(systemId, state, position) {
+  const dock = systemTerminals[state.terminal];
+  const km = distanceKm([position.lat, position.lon], [dock.lat, dock.lon]);
+  const others = routeIdsOf(systemId).filter((routeId) => systemRoutes[routeId].terminals.includes(state.terminal))
+      .flatMap((routeId) => systemRoutes[routeId].terminals.filter((abbrev) => abbrev !== state.terminal))
+      .map((abbrev) => systemTerminals[abbrev]).filter(Boolean);
+  if (!others.length || km >= LEAVE_FAR_KM) {
+    return km >= LEAVE_CONFIRM_KM || (position.speed ?? 0) >= LEAVE_CONFIRM_KNOTS;
+  }
+  const progress = Math.max(...others.map((other) => distanceKm([dock.lat, dock.lon], [other.lat, other.lon]) -
+    distanceKm([position.lat, position.lon], [other.lat, other.lon])));
+  return progress >= LEAVE_CONFIRM_KM ||
+    ((position.speed ?? 0) >= LEAVE_CONFIRM_KNOTS && progress >= LEAVE_MOVING_PROGRESS_KM);
+}
 // A boat underway this close to a dock and this slow has docked: AIS reports can be minutes apart, so the one
 // report while it's in may catch it arriving or leaving (Guy V. Molinari at Whitehall, 2 December 2026: 0.21 km,
 // 2.5 knots; the stricter DOCK_SPEED_KNOTS missed it, and its round trip with it).
@@ -378,9 +401,7 @@ export function buildSystemData(now) {
       let terminal = dockedTerminal(systemId, state, position);
       if (terminal) {
         delete state.undockedSince;
-      } else if (state.docked && state.terminal && (position.speed ?? 0) < LEAVE_CONFIRM_KNOTS &&
-        distanceKm([position.lat, position.lon], [systemTerminals[state.terminal].lat, systemTerminals[state.terminal].lon]) <
-          LEAVE_CONFIRM_KM) {
+      } else if (state.docked && state.terminal && !hasLeft(systemId, state, position)) {
         // Off the berth, but not yet clear of the dock: still docked until it is.
         state.undockedSince ??= position.time;
         terminal = state.terminal;

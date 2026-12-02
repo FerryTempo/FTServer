@@ -81,6 +81,9 @@ const takenSailings = {};
 const systemMessages = {};
 // Route alerts from a GTFS-realtime feed (Metro's, for the Water Taxi), by system: route ID -> alerts.
 const feedAlerts = {};
+// Feed vessels no fleet boat matches, by system: vehicle ID -> latest position. A boat the fleet lacks, or whose
+// feed ID it doesn't recognise, is otherwise dropped unseen (Kitsap's Enetai on Southworth, 2026-12-01).
+const unmatchedFeedBoats = {};
 
 function routeIdsOf(systemId) {
   return Object.keys(systemRoutes).filter((routeId) => systemRoutes[routeId].system === systemId);
@@ -102,7 +105,14 @@ export function updatePositions(systemId, positions) {
   for (const position of positions) {
     const boat = (position.mmsi && fleet.find((candidate) => String(candidate.mmsi) === String(position.mmsi))) ||
       (position.vehicleId ? boatForFeedId(fleet, position.vehicleId) : null);
-    if (!boat || !Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
+    if (!Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
+    if (!boat) {
+      // Buses share Kitsap's feed, under numeric IDs.
+      if (position.source !== 'ais' && /^[a-z]/i.test(String(position.vehicleId || ''))) {
+        (unmatchedFeedBoats[systemId] ??= {})[position.vehicleId] = {...position};
+      }
+      continue;
+    }
     if (typeof position.inService === 'boolean') {
       operatorInService[boat.vesselId] = position.inService;
     }
@@ -424,6 +434,13 @@ export function buildSystemData(now) {
       }
       blocks[sailing.block] = {vesselId: boat.vesselId, slot: boat.slot};
     }
+    for (const [vehicleId, position] of Object.entries(unmatchedFeedBoats[systemId] || {})) {
+      if (now - position.time > STALE_SECONDS) {
+        delete unmatchedFeedBoats[systemId][vehicleId];
+      } else {
+        hidden.push({boat: {name: vehicleId}, position, reason: `"${vehicleId}" in the feed, not in the fleet`});
+      }
+    }
     observeSystem(systemId, now, {
       sailingDay,
       today,
@@ -687,6 +704,8 @@ export function getSystemDebug(now) {
     timetable: timetableDebug(systemTimetables[systemId]),
     message: systemMessages[systemId] || null,
     feedAlerts: feedAlerts[systemId] || {},
+    unmatchedFeedBoats: Object.values(unmatchedFeedBoats[systemId] || {})
+        .map((position) => ({...position, ageSeconds: now - position.time})),
     boats: fleet.map((boat) => {
       const position = latestPositions[systemId]?.[boat.vesselId];
       return {
@@ -727,7 +746,8 @@ export function importSystemState(state) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
+  for (const store of [latestPositions, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts,
+    unmatchedFeedBoats]) {
     for (const key of Object.keys(store)) delete store[key];
   }
   resetAudit();

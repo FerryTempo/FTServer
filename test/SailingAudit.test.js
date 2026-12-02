@@ -1,7 +1,7 @@
 import {systemRoutes, systemTerminals} from '../data/systems/SystemRoutes.js';
 import {auditItems, getAudit, judgeDay, observeSystem, resetAudit, SETTLE_SECONDS} from '../src/systems/SailingAudit.js';
 import {gtfsInstant} from '../src/systems/SystemTimetable.js';
-import {buildSystemData, resetSystemState, updatePositions} from '../src/systems/SystemVessels.js';
+import {buildSystemData, getSystemDebug, resetSystemState, updatePositions} from '../src/systems/SystemVessels.js';
 
 const DAY = '2026-12-02';
 const seattle = (hhmm) => {
@@ -105,6 +105,30 @@ describe('Sailing audit', () => {
     const result = judgeDay('kcwt', DAY, seattle('17:30'))['kcwt-ws'];
     expect(result.left).toBeGreaterThanOrEqual(2);
     expect(result.missing.filter(({departure}) => departure <= seattle('16:45'))).toEqual([]);
+    resetSystemState();
+  });
+
+  test('a feed boat the fleet doesn\'t know is listed, and moving on a route explains its sailings', () => {
+    resetSystemState();
+    // Kitsap's Southworth boat under a feed ID no fleet boat matches, crossing mid-route; a bus and an AIS
+    // report the fleet doesn't know are left out.
+    const [lat, lon] = systemRoutes['kff-so'].path[4];
+    for (let minute = 0; minute <= 90; minute++) {
+      const now = seattle('06:00') + (minute * 60);
+      updatePositions('kff', [
+        {vehicleId: 'XNewBoat', lat, lon, speed: 30, heading: 60, time: now, source: 'feed'},
+        {vehicleId: '3501', lat, lon, speed: 30, heading: 60, time: now, source: 'feed'},
+        {vehicleId: 'Relnce', lat: 47.5619, lon: -122.6231, speed: 0, heading: 0, time: now, source: 'feed'},
+      ]);
+      updatePositions('kff', [{mmsi: '123456789', lat, lon, speed: 30, heading: 60, time: now, source: 'ais'}]);
+      buildSystemData(now);
+    }
+    expect(getSystemDebug(seattle('07:30')).kff.unmatchedFeedBoats.map((position) => position.vehicleId))
+        .toEqual(['XNewBoat']);
+    const result = judgeDay('kff', DAY, seattle('07:30'))['kff-so'];
+    expect(result.moves[0]).toMatchObject({name: 'XNewBoat', reason: '"XNewBoat" in the feed, not in the fleet'});
+    expect(result.missing.length).toBeGreaterThan(0);
+    expect(result.missing.every(({reason}) => reason.startsWith('XNewBoat moved on the route'))).toBe(true);
     resetSystemState();
   });
 

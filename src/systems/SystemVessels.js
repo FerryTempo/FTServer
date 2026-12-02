@@ -53,6 +53,9 @@ const REDOCK_RADIUS_KM = 0.15;
 // A boat still this long away from every dock, reporting no trip, is laid up (San Francisco Bay Ferry's
 // maintenance berths at Alameda Point) and left out.
 const LAID_UP_SECONDS = 15 * 60;
+// A boat its operator lists out of service is shown only while it carries sailings: claimed for one, or
+// this long from the departure of the last one it left on (King County's relief boats run sailings unlisted).
+const UNLISTED_SAILING_SECONDS = 45 * 60;
 // Boats leave up to this long before a sailing's time and are still on it.
 const EARLY_LEAVE_SECONDS = 3 * 60;
 // Dead reckoning for boats underway between reports: from this old, and no further than this share of
@@ -211,6 +214,12 @@ function routeFor(systemId, boat, state, position, terminal, today) {
   return distances[0].routeId;
 }
 
+/** Whether a boat is on a sailing: claimed for one, or recently left on one. */
+function carriesSailings(state, now) {
+  return Boolean(state.docked ? state.claim : state.sailing) ||
+    Boolean(state.sailing && now - state.sailing < UNLISTED_SAILING_SECONDS);
+}
+
 function otherTerminal(routeId, terminal) {
   const [first, second] = systemRoutes[routeId].terminals;
   return terminal === first ? second : first;
@@ -286,7 +295,7 @@ export function buildSystemData(now) {
     for (const boat of fleet) {
       const position = withFeedTrip(latestPositions[systemId]?.[boat.vesselId], boat.vesselId);
       const state = vesselState[boat.vesselId] ??= {};
-      if (!position || now - position.time > STALE_SECONDS || operatorInService[boat.vesselId] === false) {
+      if (!position || now - position.time > STALE_SECONDS) {
         continue;
       }
       const terminal = dockedTerminal(systemId, state, position);
@@ -339,7 +348,7 @@ export function buildSystemData(now) {
         state.sailing = null;
       }
       state.route = routeId;
-      boats.push({boat, position, state, routeId});
+      boats.push({boat, position, state, routeId, unlisted: operatorInService[boat.vesselId] === false});
     }
 
     // Sailings for the boats at each terminal.
@@ -348,15 +357,17 @@ export function buildSystemData(now) {
         const taken = takenSailings[takenKey(routeId, terminal, sailingDay)] || new Set();
         const upcoming = today[routeId].filter((sailing) => sailing.from === terminal &&
           sailing.departure >= now - LATE_SECONDS && !taken.has(sailing.departure));
-        const candidates = boats.filter((entry) => entry.routeId === routeId).flatMap(({boat, state, position}) => {
-          const active = Boolean(state.lastMoved) && now - state.lastMoved < ACTIVE_SECONDS;
+        const candidates = boats.filter((entry) => entry.routeId === routeId).flatMap(({boat, state, position, unlisted}) => {
+          // An unlisted boat counts as running only while it carries sailings; otherwise it's a spare.
+          const active = unlisted ? carriesSailings(state, now) :
+            Boolean(state.lastMoved) && now - state.lastMoved < ACTIVE_SECONDS;
           if (state.docked && state.terminal === terminal) {
             const tripSailing = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
               sailing.from === terminal)?.departure ?? null : null;
             return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince, tripSailing,
               previousClaim: state.claim, availableAt: Math.max(now, state.dockedSince + TURNAROUND_SECONDS)}];
           }
-          if (!state.docked && state.terminal === otherTerminal(routeId, terminal)) {
+          if (!state.docked && state.terminal === otherTerminal(routeId, terminal) && !(unlisted && !state.sailing)) {
             const crossing = systemRoutes[routeId].defaultCrossingSeconds;
             return [{vesselId: boat.vesselId, docked: false, active: true,
               availableAt: Math.max(now, (state.leftAt || position.time) + crossing) + TURNAROUND_SECONDS}];
@@ -374,7 +385,9 @@ export function buildSystemData(now) {
       }
     }
 
-    for (const {boat, position, state, routeId, spare} of boats) {
+    // Out of service, by its operator, and carrying no sailing: left out (laid up, or moving between docks).
+    const shown = boats.filter(({state, unlisted}) => !unlisted || carriesSailings(state, now));
+    for (const {boat, position, state, routeId, spare} of shown) {
       const departing = systemTerminals[state.terminal];
       const arriving = systemTerminals[otherTerminal(routeId, state.terminal)];
       const scheduled = state.docked ? state.claim : state.sailing;
@@ -415,7 +428,7 @@ export function buildSystemData(now) {
       if (key.startsWith(`${systemId}|`) && key !== dayKey) delete blockBoats[key];
     }
     const blocks = blockBoats[dayKey] ??= {};
-    for (const {boat, position, state, routeId} of boats) {
+    for (const {boat, position, state, routeId} of shown) {
       const departure = state.docked ? state.claim : state.sailing;
       const sailing = (position.tripId && today[routeId].find((candidate) => candidate.tripId === position.tripId &&
         candidate.from === state.terminal)) ||

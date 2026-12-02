@@ -14,7 +14,7 @@ import {
 import {parseKCWTFeed} from '../src/systems/KCWTFeed.js';
 import {prefersSaved, replaceTimetable} from '../src/systems/TimetableRefresh.js';
 import {getEpochSecondsFromWSDOT} from '../src/Utils.js';
-import {isWsfRoute, systemRoutes} from '../data/systems/SystemRoutes.js';
+import {isWsfRoute, systemRoutes, systemTerminals} from '../data/systems/SystemRoutes.js';
 
 const NY = 'America/New_York';
 const OLLIS = 368143050;
@@ -168,6 +168,41 @@ describe('SystemVessels', () => {
     updatePositions('kcwt', [{...position(DOC_MAYNARD, pier50, seattleTime), inService: false, source: 'feed'}]);
     updatePositions('kcwt', [{...position(DOC_MAYNARD, pier50, seattleTime + 30), source: 'ais'}]);
     expect(buildSystemData(seattleTime + 30).vessels).toHaveLength(0);
+  });
+
+  test('a boat listed out of service is shown while it runs sailings, and left out again after', () => {
+    // King County lists Spirit of Kingston out of service while it runs West Seattle (1 December 2026).
+    const SPIRIT_OF_KINGSTON = 338754000;
+    const terminal = (abbrev) => ({lat: systemTerminals[abbrev].lat, lon: systemTerminals[abbrev].lon});
+    const seattle = (hhmm) => {
+      const [hours, minutes] = hhmm.split(':').map(Number);
+      return gtfsInstant('2026-12-02', (hours * 3600) + (minutes * 60), 'America/Los_Angeles');
+    };
+    const report = (place, hhmm, speed = 0, heading = 0) =>
+      updatePositions('kcwt', [{...position(SPIRIT_OF_KINGSTON, place, seattle(hhmm), speed, heading), inService: false,
+        source: 'feed'}]);
+    const spirit = (hhmm) => boatRecord(buildSystemData(seattle(hhmm)), 'Spirit of Kingston');
+    const local = (wsdot) => {
+      const seconds = localParts(getEpochSecondsFromWSDOT(wsdot), 'America/Los_Angeles').seconds;
+      return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`;
+    };
+
+    // At Seacrest with no sailing near: left out.
+    report(terminal('SCR'), '16:00');
+    expect(spirit('16:00')).toBeUndefined();
+    // No running boat can make the 4:25, so it has it, and leaves on it.
+    report(terminal('SCR'), '16:16');
+    expect(spirit('16:16')).toMatchObject({AtDock: true, OpRouteAbbrev: ['kcwt-ws'], VesselWatchShutFlag: '0'});
+    expect(local(spirit('16:16').ScheduledDeparture)).toBe('16:25');
+    report({lat: 47.5881, lon: -122.3734}, '16:28', 23, 60);
+    expect(spirit('16:28')).toMatchObject({AtDock: false, OpRouteAbbrev: ['kcwt-ws']});
+    expect(local(spirit('16:28').ScheduledDeparture)).toBe('16:25');
+    // At Pier 50 it stays, and takes the next sailing back.
+    report(terminal('P50'), '16:40');
+    expect(local(spirit('16:40').ScheduledDeparture)).toBe('16:45');
+    // Long after its last sailing, idle at the dock: left out again.
+    report({lat: systemTerminals.SCR.lat + 0.0005, lon: systemTerminals.SCR.lon}, '23:30');
+    expect(spirit('23:30')).toBeUndefined();
   });
 
   test('stale or far-off boats are left out', () => {

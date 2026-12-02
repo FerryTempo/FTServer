@@ -445,8 +445,15 @@ export function buildSystemData(now) {
         // A sailing already due wins over a later claim (it left now, so it's on the one due).
         const due = open.filter((candidate) => candidate.departure <= leftAt + EARLY_LEAVE_SECONDS &&
           candidate.departure >= leftAt - LATE_SECONDS).pop()?.departure ?? null;
-        const next = open.find((candidate) => candidate.departure > leftAt &&
+        const nextOpen = open.find((candidate) => candidate.departure > leftAt &&
           candidate.departure <= leftAt + SAILING_EARLY_SECONDS)?.departure ?? null;
+        // With the due sailing taken, the nearer of it and the next: a boat leaving 6 minutes after a sailing
+        // is on it, not on the one 24 minutes ahead, or one wrong sailing shifts every later departure here
+        // (St. George, 2 December 2026: from a berth move's 14:00 until the sailing day ended).
+        const dueTaken = due ? null : today[routeId].filter((candidate) => candidate.from === state.terminal &&
+          candidate.departure <= leftAt + EARLY_LEAVE_SECONDS && candidate.departure >= leftAt - SAILING_EARLY_SECONDS)
+            .pop()?.departure ?? null;
+        const next = dueTaken && (!nextOpen || leftAt - dueTaken <= nextOpen - leftAt) ? dueTaken : nextOpen;
         const claimIsDue = state.claim && state.claim <= leftAt + EARLY_LEAVE_SECONDS &&
           leftAt <= state.claim + SAILING_LATE_SECONDS;
         // The trip it reports, else the one the trip updates name it for (Kitsap's feeds), settles it.

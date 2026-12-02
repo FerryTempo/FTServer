@@ -324,6 +324,22 @@ describe('SystemVessels', () => {
     expect(localTime(left.ScheduledDeparture)).toBe('14:30');
   });
 
+  test('with the due sailing taken, a boat is on the nearer of it and the next, so one error doesn\'t shift the rest', () => {
+    // St. George, 2 December 2026: the 14:00 went to a boat that left at 13:51; Molinari left at 14:06 and was put
+    // on the 14:30, and every later departure there shifted one sailing on.
+    const record = (time, name) => boatRecord(buildSystemData(at(time)), name);
+    const MARCHI = 366952870;
+    updatePositions('sif', [position(MARCHI, ST_GEORGE, at('13:20')), position(OLLIS, ST_GEORGE, at('13:20')),
+      position(SANDY_GROUND, ST_GEORGE, at('13:20'))]);
+    buildSystemData(at('13:20'));
+    updatePositions('sif', [position(MARCHI, MID_HARBOUR, at('13:32'), 15, 30)]);
+    expect(localTime(record('13:32', 'Sen. John J. Marchi').ScheduledDeparture)).toBe('13:30');
+    updatePositions('sif', [position(OLLIS, MID_HARBOUR, at('13:58'), 15, 30)]);
+    expect(localTime(record('13:58', 'SSG Michael H. Ollis').ScheduledDeparture)).toBe('14:00');
+    updatePositions('sif', [position(SANDY_GROUND, MID_HARBOUR, at('14:06'), 15, 30)]);
+    expect(localTime(record('14:06', 'Sandy Ground').ScheduledDeparture)).toBe('14:00');
+  });
+
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
     expect(buildSystemData(at('07:25')).vessels).toHaveLength(1);

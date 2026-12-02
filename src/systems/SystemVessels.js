@@ -56,6 +56,10 @@ const REDOCK_RADIUS_KM = 0.15;
 // A boat still this long away from every dock, reporting no trip, is laid up (San Francisco Bay Ferry's
 // maintenance berths at Alameda Point) and left out.
 const LAID_UP_SECONDS = 15 * 60;
+// A trip a feed still reports this long after it was due in is finished: Kitsap's keeps a boat's last trip
+// (Solano, 2 December 2026: on the 8:45 from Kingston, due 9:24, it stayed "on" it at its layover berth past
+// 10:25, shown underway on Kingston at 3%). The trip then decides nothing.
+const FINISHED_TRIP_SECONDS = 15 * 60;
 // A boat its operator lists out of service is shown only while it carries sailings: claimed for one, or
 // this long from the departure of the last one it left on (King County's relief boats run sailings unlisted).
 const UNLISTED_SAILING_SECONDS = 45 * 60;
@@ -152,6 +156,16 @@ export function updatePositions(systemId, positions) {
       while (history.length && history[0].time < position.time - POSITION_HISTORY_SECONDS) history.shift();
     }
   }
+}
+
+/** A position without the trip (and its route) it reports, if that trip was due in FINISHED_TRIP_SECONDS ago. */
+function withoutFinishedTrip(position, today) {
+  if (!position?.tripId) return position;
+  const legs = Object.values(today).flat().filter((sailing) => sailing.tripId === position.tripId);
+  if (!legs.length || position.time <= Math.max(...legs.map((sailing) => sailing.arrival)) + FINISHED_TRIP_SECONDS) {
+    return position;
+  }
+  return {...position, tripId: null, routeHint: null};
 }
 
 /** An AIS position with the trip and route the operator's feed gave the boat lately. */
@@ -349,7 +363,7 @@ export function buildSystemData(now) {
     // Boats reporting that aren't shown, and why (for the sailing audit).
     const hidden = [];
     for (const boat of fleet) {
-      const position = withFeedTrip(latestPositions[systemId]?.[boat.vesselId], boat.vesselId);
+      const position = withoutFinishedTrip(withFeedTrip(latestPositions[systemId]?.[boat.vesselId], boat.vesselId), today);
       const state = vesselState[boat.vesselId] ??= {};
       if (!position || now - position.time > STALE_SECONDS) {
         continue;

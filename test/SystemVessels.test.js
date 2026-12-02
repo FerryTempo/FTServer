@@ -239,6 +239,27 @@ describe('SystemVessels', () => {
     expect(spirit('23:30')).toBeUndefined();
   });
 
+  test('a trip a feed still reports after it was due in decides nothing: a boat at its layover is laid up', () => {
+    // Solano, 2 December 2026: on the 8:45 Kingston to Pier 50 (trip 582020, due 9:24), then to a layover berth
+    // 1.8 km south-west of Pier 50, still reporting that trip.
+    const kitsap = (hhmm) => {
+      const [hours, minutes] = hhmm.split(':').map(Number);
+      return gtfsInstant('2026-12-02', (hours * 3600) + (minutes * 60), 'America/Los_Angeles');
+    };
+    const pier50 = {lat: systemTerminals.P50.lat, lon: systemTerminals.P50.lon};
+    const layover = {lat: 47.58796, lon: -122.35326};
+    const report = (place, hhmm, speed) => updatePositions('kff', [{vehicleId: 'Solano', ...place, time: kitsap(hhmm),
+      speed, heading: 200, routeHint: 'kff-ki', tripId: '582020', source: 'feed'}]);
+    report(pier50, '09:26', 0);
+    expect(boatRecord(buildSystemData(kitsap('09:26')), 'Solano')).toMatchObject({AtDock: true});
+    report({lat: 47.5957, lon: -122.3523}, '09:45', 5);
+    buildSystemData(kitsap('09:45'));
+    report(layover, '10:00', 0);
+    buildSystemData(kitsap('10:00'));
+    report(layover, '10:25', 0);
+    expect(boatRecord(buildSystemData(kitsap('10:25')), 'Solano')).toBeUndefined();
+  });
+
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
     expect(buildSystemData(at('07:25')).vessels).toHaveLength(1);

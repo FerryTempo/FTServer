@@ -173,7 +173,9 @@ function subscribe(apiKey) {
         Apikey: apiKey,
         BoundingBoxes: [...getBoundingBoxes(), ...getSystemBoundingBoxes()],
         FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys(), ...trialBoats.map((boat) => boat.mmsi)],
-        FilterMessageTypes: ["PositionReport", ...CLASS_B_TYPES] // Class B is for the trial only.
+        // Class A only: asking for Class B too (2026-12-01) ran the server out of memory, likely by bringing
+        // every small boat in the boxes.
+        FilterMessageTypes: ["PositionReport"]
     };
     //logger.debug("Sending subscription message: " + JSON.stringify(subscriptionMessage));
     aisSocket.send(JSON.stringify(subscriptionMessage));

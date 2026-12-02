@@ -957,6 +957,17 @@ app.get('/debug/systems', (request, response) => {
   response.end(JSON.stringify(getSystemDebug(getCurrentEpochSeconds()), null, 2));
 });
 
+// The server's memory, in MB (Render restarts it past its limit), and how long it has run.
+function memoryMegabytes() {
+  return Object.fromEntries(Object.entries(process.memoryUsage()).map(([key, bytes]) => [key, Math.round(bytes / 1048576)]));
+}
+app.get('/debug/memory', (request, response) => {
+  response.setHeader('Content-Type', 'application/json');
+  response.writeHead(200);
+  response.end(JSON.stringify({...memoryMegabytes(), uptimeMinutes: Math.round(process.uptime() / 60)}));
+});
+setInterval(() => logger.info(`Memory (MB): ${JSON.stringify(memoryMegabytes())}`), 10 * 60 * 1000).unref();
+
 // Boats of ferries we may add, as AIS hears them (src/systems/AisTrial.js).
 app.get('/debug/ais-trial', (request, response) => {
   response.setHeader('Content-Type', 'application/json');

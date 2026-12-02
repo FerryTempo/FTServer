@@ -107,8 +107,9 @@ export function updatePositions(systemId, positions) {
       (position.vehicleId ? boatForFeedId(fleet, position.vehicleId) : null);
     if (!Number.isFinite(position.lat) || !Number.isFinite(position.lon) || !position.time) continue;
     if (!boat) {
-      // Buses share Kitsap's feed, under numeric IDs.
-      if (position.source !== 'ais' && /^[a-z]/i.test(String(position.vehicleId || ''))) {
+      // Buses share Kitsap's feed, under numeric IDs; a vehicle on a ferry route's trip is a boat whatever its ID.
+      if (position.source !== 'ais' && position.vehicleId &&
+        (/^[a-z]/i.test(String(position.vehicleId)) || position.routeHint)) {
         (unmatchedFeedBoats[systemId] ??= {})[position.vehicleId] = {...position};
       }
       continue;

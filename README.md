@@ -118,6 +118,10 @@ Systems and routes are in the app's order, grouped by state (`systemNames`, `sys
 - **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
   has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
   odd weekdays, days without service). WSF's doesn't have it.
+- **Kitsap's trip updates** (`https://kttracker.com/gtfsrt/trips`, every 30 seconds, `KitsapFeed.js`): the boat a
+  trip names (before it leaves) takes that sailing and route, at Pier 50 too; its predicted arrival is the boat's
+  `Eta`; a trip it cancels is cancelled for the day (`setFeedCancellations`), until listed running again. Port
+  Orchard's temporary timetable has no trip IDs, so it gets none of this while that's in force.
 - **Leaving a dock:** a boat has left only once it's 0.8 km from its dock or doing 6 knots, timed from its
   first report off the berth: a boat manoeuvring at the berth, or a jumping position, doesn't take a sailing.
 - **Position history:** `/debug/positions/<system>/<boat name>` lists a boat's raw positions over the last 8

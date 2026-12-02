@@ -147,6 +147,49 @@ export function decodeVehiclePositions(feed) {
 }
 
 /** Fetch and decode a GTFS-realtime vehicle positions feed. */
+/**
+ * Trip updates in a GTFS-realtime FeedMessage (Kitsap Transit's): each trip's status, the vehicle on it, and
+ * the predicted time at each stop still to come.
+ * @param {Buffer} feed - The protobuf.
+ * @return {Array<object>} {tripId, routeId, cancelled, vehicleId, stops: [{sequence, stopId, arrival, departure,
+ *     skipped}]} (times in epoch seconds, or null).
+ */
+export function decodeTripUpdates(feed) {
+  const eventTime = (buffer) => (buffer ? fields(buffer).get(2)?.[0] ?? null : null);
+  return (fields(feed).get(2) || []).flatMap((entityBuffer) => {
+    const update = fields(entityBuffer).get(3)?.[0];
+    if (!update) return [];
+    const parts = fields(update);
+    const trip = parts.get(1) ? fields(parts.get(1)[0]) : new Map();
+    const vehicle = parts.get(3) ? fields(parts.get(3)[0]) : new Map();
+    return [{
+      tripId: trip.get(1)?.[0]?.toString('utf8') || null,
+      routeId: trip.get(5)?.[0]?.toString('utf8') || null,
+      // TripDescriptor.schedule_relationship 3: CANCELED.
+      cancelled: trip.get(4)?.[0] === 3,
+      vehicleId: vehicle.get(1)?.[0]?.toString('utf8') || vehicle.get(2)?.[0]?.toString('utf8') || null,
+      stops: (parts.get(2) || []).map((stopBuffer) => {
+        const stop = fields(stopBuffer);
+        return {
+          sequence: stop.get(1)?.[0] ?? null,
+          stopId: stop.get(4)?.[0]?.toString('utf8') || null,
+          arrival: eventTime(stop.get(2)?.[0]),
+          departure: eventTime(stop.get(3)?.[0]),
+          // StopTimeUpdate.schedule_relationship 1: SKIPPED.
+          skipped: stop.get(5)?.[0] === 1,
+        };
+      }),
+    }];
+  });
+}
+
+/** Fetch and decode a trip updates feed. */
+export async function fetchTripUpdates(url) {
+  const response = await fetch(url, {signal: AbortSignal.timeout(20000)});
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return decodeTripUpdates(Buffer.from(await response.arrayBuffer()));
+}
+
 export async function fetchVehiclePositions(url) {
   const response = await fetch(url, {signal: AbortSignal.timeout(20000)});
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);

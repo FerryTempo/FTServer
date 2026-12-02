@@ -17,6 +17,7 @@ import {faresFor} from './SystemFares.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
 import {distanceKm, distanceToPathKm} from './RouteGeometry.js';
 import {exportAudit, importAudit, observeSystem, resetAudit} from './SailingAudit.js';
+import {setFeedCancellations} from './SystemTimetable.js';
 import {
   addDays, cancelledOnDay, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
 } from './SystemTimetable.js';
@@ -76,6 +77,10 @@ const DEAD_RECKONING_LIMIT = 0.95;
 const FEED_GRACE_SECONDS = 90;
 
 const latestPositions = {};
+// Each system's trip updates (Kitsap's): {time, byVessel: vesselId -> [{tripId, departure, arrivals}]}.
+const tripFeeds = {};
+// Trip updates older than this are ignored (the feed is polled every 30 seconds).
+const TRIP_FEED_SECONDS = 2 * 60;
 // '<system>|<vesselId>' -> raw positions, oldest first, kept POSITION_HISTORY_SECONDS.
 const positionHistory = {};
 // The trip and route each boat's operator feed last gave (San Francisco Bay Ferry's 511): carried onto AIS
@@ -156,6 +161,49 @@ function withFeedTrip(position, vesselId) {
     return position;
   }
   return {...position, tripId: position.tripId ?? feedTrip.tripId, routeHint: position.routeHint ?? feedTrip.routeHint};
+}
+
+/**
+ * A system's trip updates (Kitsap's, from KitsapFeed.kitsapTripUpdates): the boat named for each trip, the
+ * trip's first departure (until it leaves) and predicted arrivals, and the trips cancelled.
+ * @param {string} systemId - System.
+ * @param {{trips: Array<object>, cancelled: Array<string>}} updates - Trips and cancelled trip IDs.
+ * @param {number} now - Epoch seconds.
+ */
+export function updateTripUpdates(systemId, {trips, cancelled}, now) {
+  const fleet = systemFleets[systemId] || [];
+  const byVessel = new Map();
+  for (const trip of trips) {
+    const boat = trip.vehicleId ? boatForFeedId(fleet, trip.vehicleId) : null;
+    if (!boat) continue;
+    if (!byVessel.has(boat.vesselId)) byVessel.set(boat.vesselId, []);
+    byVessel.get(boat.vesselId).push(trip);
+  }
+  tripFeeds[systemId] = {time: now, byVessel};
+  if (systemTimetables[systemId]) {
+    setFeedCancellations(systemTimetables[systemId], cancelled, trips.map((trip) => trip.tripId), now);
+  }
+}
+
+/** The feed's predicted arrival at a terminal for the trip a boat underway is on (its own, else one under way). */
+function predictedArrival(systemId, vesselId, position, terminal, now) {
+  const trip = feedTripsOf(systemId, vesselId, now).find((candidate) => candidate.arrivals[terminal] &&
+    (position.tripId ? candidate.tripId === position.tripId : !candidate.departure));
+  const arrival = trip?.arrivals[terminal];
+  return arrival && arrival > now - 5 * 60 ? arrival : null;
+}
+
+/** A boat's trips in the system's trip updates, if they're current. */
+function feedTripsOf(systemId, vesselId, now) {
+  const feed = tripFeeds[systemId];
+  return feed && now - feed.time < TRIP_FEED_SECONDS ? feed.byVessel.get(vesselId) || [] : [];
+}
+
+/** The trip the feed names a boat for next: the earliest it hasn't left on, other than the one it reports. */
+function nextFeedTripId(systemId, vesselId, position, now) {
+  return feedTripsOf(systemId, vesselId, now)
+      .filter((trip) => trip.departure && trip.tripId !== position.tripId)
+      .sort((first, second) => first.departure - second.departure)[0]?.tripId ?? null;
 }
 
 /**
@@ -324,7 +372,10 @@ export function buildSystemData(now) {
         hidden.push({boat, position, reason: 'laid up'});
         continue;
       }
-      const routeId = routeFor(systemId, boat, state, position, terminal, today);
+      // The trip it reports, else the one the trip updates name it for next, also decides its route at a dock
+      // several routes share (Pier 50).
+      const routeId = routeFor(systemId, boat, state,
+          {...position, tripId: position.tripId || nextFeedTripId(systemId, boat.vesselId, position, now)}, terminal, today);
       if (!routeId) {
         hidden.push({boat, position, reason: 'off its routes'});
         continue;
@@ -356,8 +407,9 @@ export function buildSystemData(now) {
           candidate.departure <= leftAt + SAILING_EARLY_SECONDS)?.departure ?? null;
         const claimIsDue = state.claim && state.claim <= leftAt + EARLY_LEAVE_SECONDS &&
           leftAt <= state.claim + SAILING_LATE_SECONDS;
-        // The trip it reports (Kitsap's feed) settles it.
-        const tripDeparture = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
+        // The trip it reports, else the one the trip updates name it for (Kitsap's feeds), settles it.
+        const tripId = position.tripId || nextFeedTripId(systemId, boat.vesselId, position, now);
+        const tripDeparture = tripId ? today[routeId].find((sailing) => sailing.tripId === tripId &&
           sailing.from === state.terminal)?.departure ?? null : null;
         state.sailing = tripDeparture ?? (claimIsDue ? state.claim : due) ?? next;
         state.claim = null;
@@ -384,7 +436,9 @@ export function buildSystemData(now) {
           const active = unlisted ? carriesSailings(state, now) :
             Boolean(state.lastMoved) && now - state.lastMoved < ACTIVE_SECONDS;
           if (state.docked && state.terminal === terminal) {
-            const tripSailing = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
+            // The trip it reports, else the one the trip updates name it for next.
+            const tripId = position.tripId || nextFeedTripId(systemId, boat.vesselId, position, now);
+            const tripSailing = tripId ? today[routeId].find((sailing) => sailing.tripId === tripId &&
               sailing.from === terminal)?.departure ?? null : null;
             return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince, tripSailing,
               previousClaim: state.claim, availableAt: Math.max(now, state.dockedSince + TURNAROUND_SECONDS)}];
@@ -434,7 +488,8 @@ export function buildSystemData(now) {
         InService: true,
         AtDock: Boolean(state.docked),
         LeftDock: state.docked ? null : wsdotDate(state.leftAt),
-        Eta: null,
+        // The operator's predicted arrival (Kitsap's trip updates), for the trip it's on.
+        Eta: state.docked ? null : wsdotDate(predictedArrival(systemId, boat.vesselId, position, arriving.TerminalAbbrev, now)),
         ScheduledDeparture: wsdotDate(scheduled),
         OpRouteAbbrev: [routeId],
         VesselPositionNum: boat.slot,
@@ -756,6 +811,7 @@ export function getSystemDebug(now) {
         mmsi: boat.mmsi,
         position: position ? {...position, ageSeconds: now - position.time} : null,
         operatorInService: operatorInService[boat.vesselId] ?? null,
+        feedTrips: feedTripsOf(systemId, boat.vesselId, now),
         state: vesselState[boat.vesselId] || null,
       };
     }),
@@ -789,7 +845,7 @@ export function importSystemState(state) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, positionHistory, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts,
+  for (const store of [latestPositions, positionHistory, tripFeeds, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts,
     unmatchedFeedBoats]) {
     for (const key of Object.keys(store)) delete store[key];
   }

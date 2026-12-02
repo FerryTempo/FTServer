@@ -3,11 +3,12 @@
  * by SystemVessels.updatePositions): each boat's position, speed and heading every few seconds and, in
  * service, the route and GTFS trip it's on. Data: Kitsap Transit (Developer User Agreement).
  */
-import {fetchVehiclePositions} from './GtfsRealtime.js';
+import {fetchTripUpdates, fetchVehiclePositions} from './GtfsRealtime.js';
 import {systemFeeds} from './GtfsTimetableBuilder.js';
 
 export const KITSAP_VEHICLES_URL = 'https://kttracker.com/gtfsrt/vehicles';
 export const KITSAP_ALERTS_URL = 'https://kttracker.com/gtfsrt/alerts';
+export const KITSAP_TRIPS_URL = 'https://kttracker.com/gtfsrt/trips';
 const METRES_PER_SECOND_IN_KNOTS = 1.943844;
 
 /**
@@ -29,6 +30,38 @@ export function kitsapPositions(vehicles) {
         tripId: vehicle.tripId || null,
         source: 'feed',
       }));
+}
+
+/**
+ * Kitsap's ferry trip updates, for SystemVessels.updateTripUpdates: each trip the feed names, with the vehicle
+ * on it, its first departure and its predicted arrivals at our terminals, and the trips it has cancelled.
+ * @param {Array<object>} updates - From decodeTripUpdates.
+ * @return {{trips: Array<object>, cancelled: Array<string>}} trips: {tripId, vehicleId, departure, arrivals:
+ *     {terminal: time}}.
+ */
+export function kitsapTripUpdates(updates) {
+  const {routes, stops} = systemFeeds.kff;
+  const ferries = updates.filter((update) => update.tripId && routes[update.routeId]);
+  return {
+    trips: ferries.filter((update) => !update.cancelled).map((update) => {
+      const ordered = [...update.stops].sort((first, second) => (first.sequence ?? 0) - (second.sequence ?? 0));
+      const first = ordered.find((stop) => stop.departure && stop.sequence === 1);
+      return {
+        tripId: update.tripId,
+        vehicleId: update.vehicleId,
+        // Only when the trip hasn't left its first stop (once it has, the feed drops that stop).
+        departure: first?.departure ?? null,
+        arrivals: Object.fromEntries(ordered.filter((stop) => stop.arrival && !stop.skipped && stops[stop.stopId])
+            .map((stop) => [stops[stop.stopId], stop.arrival])),
+      };
+    }),
+    cancelled: ferries.filter((update) => update.cancelled).map((update) => update.tripId),
+  };
+}
+
+/** Fetch Kitsap's ferry trip updates. */
+export async function fetchKitsapTripUpdates() {
+  return kitsapTripUpdates(await fetchTripUpdates(KITSAP_TRIPS_URL));
 }
 
 /** Fetch Kitsap's vehicle positions. */

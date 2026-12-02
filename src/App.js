@@ -72,10 +72,11 @@ import {
   updateFeedAlerts,
   updateSystemMessage,
   getPositionHistory,
+  updateTripUpdates,
 } from './systems/SystemVessels.js';
 import { activeAlertsByRoute, fetchAlerts, fetchVehiclePositions } from './systems/GtfsRealtime.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
-import { fetchKitsapPositions, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js';
+import { fetchKitsapPositions, fetchKitsapTripUpdates, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js';
 import { fetchSf511Alerts, fetchSf511Positions } from './systems/SF511.js';
 import { systemFeeds } from './systems/GtfsTimetableBuilder.js';
 import { mergeSystemPass } from './systems/SystemPass.js';
@@ -1459,7 +1460,8 @@ const fetchMetroAlerts = () => {
 fetchMetroAlerts();
 setInterval(fetchMetroAlerts, metroAlertsFetchInterval);
 
-// Kitsap Transit's ferries (src/systems/KitsapFeed.js): positions every 10 seconds, alerts every 5 minutes.
+// Kitsap Transit's ferries (src/systems/KitsapFeed.js): positions every 10 seconds, trip updates every 30, alerts
+// every 5 minutes.
 let kitsapFetchInFlight = false;
 let kitsapFeedFailing = false;
 const fetchKitsapData = () => {
@@ -1481,6 +1483,22 @@ const fetchKitsapData = () => {
 };
 fetchKitsapData();
 setInterval(fetchKitsapData, 10000);
+// Kitsap's trip updates every 30 seconds: the boat on each trip, predicted arrivals, cancelled trips.
+let kitsapTripsFailing = false;
+const fetchKitsapTrips = () => {
+  fetchKitsapTripUpdates()
+      .then((updates) => {
+        updateTripUpdates('kff', updates, getCurrentEpochSeconds());
+        if (kitsapTripsFailing) logger.info('Kitsap trip updates are back.');
+        kitsapTripsFailing = false;
+      })
+      .catch((error) => {
+        if (!kitsapTripsFailing) logger.error(`Kitsap trip updates are returning: ${error}`);
+        kitsapTripsFailing = true;
+      });
+};
+fetchKitsapTrips();
+setInterval(fetchKitsapTrips, 30000);
 const fetchKitsapAlerts = () => {
   fetchAlerts(KITSAP_ALERTS_URL)
       .then((alerts) => updateFeedAlerts('kff', activeAlertsByRoute(alerts, systemFeeds.kff.routes, getCurrentEpochSeconds())))

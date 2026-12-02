@@ -155,7 +155,9 @@ export function supersede(current, next, sailingDay) {
  * @return {Array<object>} {from, to, departure, arrival, block, tripId} (epoch seconds).
  */
 export function sailingsOnDay(timetable, routeId, sailingDay) {
-  return dayOf(timetable, routeId, sailingDay).running;
+  const {running} = dayOf(timetable, routeId, sailingDay);
+  const off = feedCancelled.get(timetable);
+  return off?.size ? running.filter((sailing) => !off.has(sailing.tripId)) : running;
 }
 
 /**
@@ -166,7 +168,29 @@ export function sailingsOnDay(timetable, routeId, sailingDay) {
  * @return {Array<object>} Sailings that won't run.
  */
 export function cancelledOnDay(timetable, routeId, sailingDay) {
-  return dayOf(timetable, routeId, sailingDay).cancelled;
+  const {running, cancelled} = dayOf(timetable, routeId, sailingDay);
+  const off = feedCancelled.get(timetable);
+  return off?.size ? [...cancelled, ...running.filter((sailing) => off.has(sailing.tripId))] : cancelled;
+}
+
+// Trips a real-time feed has cancelled (Kitsap's trip updates), by timetable: tripId -> when last seen. Kept a
+// day, as feeds drop a trip once its time has passed; a trip seen running again is restored.
+const feedCancelled = new WeakMap();
+const FEED_CANCELLED_SECONDS = 30 * 60 * 60;
+
+/**
+ * Record a feed's cancelled trips and the trips it lists as running.
+ * @param {object} timetable - The system's timetable.
+ * @param {Array<string>} cancelled - Trip IDs cancelled.
+ * @param {Array<string>} running - Trip IDs it lists as running.
+ * @param {number} now - Epoch seconds.
+ */
+export function setFeedCancellations(timetable, cancelled, running, now) {
+  if (!feedCancelled.has(timetable)) feedCancelled.set(timetable, new Map());
+  const off = feedCancelled.get(timetable);
+  for (const tripId of running) off.delete(tripId);
+  for (const tripId of cancelled) off.set(tripId, now);
+  for (const [tripId, seen] of off) if (now - seen > FEED_CANCELLED_SECONDS) off.delete(tripId);
 }
 
 function dayOf(timetable, routeId, sailingDay) {

@@ -609,6 +609,19 @@ describe('San Francisco Bay Ferry', () => {
   const OAKLAND = {lat: 37.79509, lon: -122.27976};
   const ALAMEDA = {lat: 37.79076, lon: -122.29398};
 
+  test('the water shuttle, Woodstock, runs the Short Hop, and the big boats never do', () => {
+    // Woodstock at Jack London Square's shuttle dock as 511 reports it, before a Tuesday sailing from there.
+    const sailing = sailingsOnDay(systemTimetables.sfb, 'sfb-sh', '2026-12-01').find((leg) => leg.from === 'JLS');
+    const now = sailing.departure - 120;
+    updatePositions('sfb', [
+      {vehicleId: 'Woodstock', lat: 37.79404, lon: -122.27788, speed: 0, heading: 0, time: now, source: 'feed'},
+      {vehicleId: 'Taurus', ...OAKLAND, speed: 0, heading: 0, time: now, source: 'feed'},
+    ]);
+    const data = buildSystemData(now);
+    expect(boatRecord(data, 'Woodstock')).toMatchObject({OpRouteAbbrev: ['sfb-sh'], DepartingTerminalAbbrev: 'JLS'});
+    expect(boatRecord(data, 'Taurus').OpRouteAbbrev).not.toEqual(['sfb-sh']);
+  });
+
   test('a trip calling at three terminals runs one sailing per leg, and a boat is on the leg from its dock', () => {
     // A Saturday trip San Francisco > Alameda > Oakland: two legs with one trip ID.
     const day = '2026-12-05';

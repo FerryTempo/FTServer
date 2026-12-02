@@ -30,7 +30,8 @@ export const systemFleets = {
     {name: 'Admiral Pete', vesselId: 9210, slot: 3, feedId: 'AdmPete', routes: FOOT},
   ],
   // San Francisco Bay Ferry's 18 boats (sfbayferry.com/meet-our-fleet, 2026-11-30), named in 511's feed by their
-  // full names. The Short Hop's small water shuttle isn't one of them. MMSIs (AIS, the backup to 511) where
+  // full names, and the Short Hop's water shuttle, Woodstock (not on that page; named in 511's feed, docked at
+  // Jack London Square's shuttle dock, 2026-12-01), which runs only the Short Hop. MMSIs (AIS, the backup to 511) where
   // VesselFinder lists the boat as a passenger ship of its class's size (2026-11-30); the rest have none found.
   sfb: [
     {name: 'Dorado', mmsi: 368248520, vesselId: 9301, slot: 1, routes: SFB},
@@ -51,6 +52,7 @@ export const systemFleets = {
     {name: 'Peralta', vesselId: 9316, slot: 16, routes: SFB},
     {name: 'Intintoli', vesselId: 9317, slot: 17, routes: SFB},
     {name: 'Mare Island', vesselId: 9318, slot: 18, routes: SFB},
+    {name: 'Woodstock', vesselId: 9319, slot: 1, routes: ['sfb-sh']},
   ],
   // Golden Gate Ferry (goldengate.org/ferry/fleet-status, 2026-11-30): the high-speed catamarans on Larkspur, the
   // Spaulding class on Sausalito, Tiburon and Angel Island. Positions from AIS only (it publishes none);

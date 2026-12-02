@@ -71,6 +71,7 @@ import {
   updatePositions as updateSystemPositions,
   updateFeedAlerts,
   updateSystemMessage,
+  getPositionHistory,
 } from './systems/SystemVessels.js';
 import { activeAlertsByRoute, fetchAlerts, fetchVehiclePositions } from './systems/GtfsRealtime.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
@@ -972,6 +973,14 @@ app.get('/debug/memory', (request, response) => {
   response.end(JSON.stringify({...memoryMegabytes(), uptimeMinutes: Math.round(process.uptime() / 60)}));
 });
 setInterval(() => logger.info(`Memory (MB): ${JSON.stringify(memoryMegabytes())}`), 10 * 60 * 1000).unref();
+
+// A boat's raw positions over the last hours (src/systems/SystemVessels.js), to replay a problem.
+app.get('/debug/positions/:system/:boat', (request, response) => {
+  const history = getPositionHistory(request.params.system, request.params.boat);
+  response.setHeader('Content-Type', 'application/json');
+  response.writeHead(history ? 200 : 404);
+  response.end(JSON.stringify(history || {error: 'No such system or boat'}));
+});
 
 // Each route's sailings since yesterday: which had a boat seen leaving, and why not (src/systems/SailingAudit.js).
 app.get('/debug/audit', (request, response) => {

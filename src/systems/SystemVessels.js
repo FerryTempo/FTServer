@@ -58,6 +58,14 @@ const LAID_UP_SECONDS = 15 * 60;
 // A boat its operator lists out of service is shown only while it carries sailings: claimed for one, or
 // this long from the departure of the last one it left on (King County's relief boats run sailings unlisted).
 const UNLISTED_SAILING_SECONDS = 45 * 60;
+// A docked boat has left only once it's this far from its dock, or this fast: one manoeuvring at the berth,
+// or a position jumping there, isn't leaving (Lady Swift at Bremerton, 2 December 2026: 36 seconds after
+// docking it "left" on the 8:05, 13 minutes early, and its real 8:06 departure then had no sailing). Its
+// departure time is its first report off the berth.
+const LEAVE_CONFIRM_KM = 0.8;
+const LEAVE_CONFIRM_KNOTS = 6;
+// Each boat's raw positions this long, for /debug/positions and replaying a morning through this code.
+const POSITION_HISTORY_SECONDS = 8 * 60 * 60;
 // Boats leave up to this long before a sailing's time and are still on it.
 const EARLY_LEAVE_SECONDS = 3 * 60;
 // Dead reckoning for boats underway between reports: from this old, and no further than this share of
@@ -68,6 +76,8 @@ const DEAD_RECKONING_LIMIT = 0.95;
 const FEED_GRACE_SECONDS = 90;
 
 const latestPositions = {};
+// '<system>|<vesselId>' -> raw positions, oldest first, kept POSITION_HISTORY_SECONDS.
+const positionHistory = {};
 // The trip and route each boat's operator feed last gave (San Francisco Bay Ferry's 511): carried onto AIS
 // positions, which have neither, for FEED_TRIP_SECONDS.
 const feedTrips = {};
@@ -128,6 +138,13 @@ export function updatePositions(systemId, positions) {
       position.time < previous.time + FEED_GRACE_SECONDS;
     if (!previous || (position.time >= previous.time && !outranked)) {
       latestPositions[systemId][boat.vesselId] = {...position};
+    }
+    const history = positionHistory[`${systemId}|${boat.vesselId}`] ??= [];
+    if (history.at(-1)?.time !== position.time || history.at(-1)?.source !== position.source) {
+      history.push({time: position.time, lat: position.lat, lon: position.lon, speed: position.speed ?? null,
+        heading: position.heading ?? null, source: position.source || null, tripId: position.tripId || null,
+        routeHint: position.routeHint || null, inService: position.inService ?? null});
+      while (history.length && history[0].time < position.time - POSITION_HISTORY_SECONDS) history.shift();
     }
   }
 }
@@ -289,7 +306,16 @@ export function buildSystemData(now) {
       if (!position || now - position.time > STALE_SECONDS) {
         continue;
       }
-      const terminal = dockedTerminal(systemId, state, position);
+      let terminal = dockedTerminal(systemId, state, position);
+      if (terminal) {
+        delete state.undockedSince;
+      } else if (state.docked && state.terminal && (position.speed ?? 0) < LEAVE_CONFIRM_KNOTS &&
+        distanceKm([position.lat, position.lon], [systemTerminals[state.terminal].lat, systemTerminals[state.terminal].lon]) <
+          LEAVE_CONFIRM_KM) {
+        // Off the berth, but not yet clear of the dock: still docked until it is.
+        state.undockedSince ??= position.time;
+        terminal = state.terminal;
+      }
       if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
         state.lastMoved = position.time;
       }
@@ -311,9 +337,12 @@ export function buildSystemData(now) {
         state.terminal = terminal;
         state.leftAt = null;
       } else if (state.docked) {
-        // Just left: on the sailing it was waiting for, if it left near that sailing's time.
+        // Just left: on the sailing it was waiting for, if it left near that sailing's time. It left at its
+        // first report off the berth.
+        const leftAt = state.undockedSince ?? position.time;
+        delete state.undockedSince;
         state.docked = false;
-        state.leftAt = position.time;
+        state.leftAt = leftAt;
         // Leaving is the evidence: a boat without a sailing (a spare brought in, or one another boat
         // was expected to make) is on the latest sailing due from here (it's running late), else the
         // next one if it's leaving a little early.
@@ -321,12 +350,12 @@ export function buildSystemData(now) {
         const open = today[routeId].filter((candidate) => candidate.from === state.terminal &&
           !takenSailings[key]?.has(candidate.departure));
         // A sailing already due wins over a later claim (it left now, so it's on the one due).
-        const due = open.filter((candidate) => candidate.departure <= position.time + EARLY_LEAVE_SECONDS &&
-          candidate.departure >= position.time - LATE_SECONDS).pop()?.departure ?? null;
-        const next = open.find((candidate) => candidate.departure > position.time &&
-          candidate.departure <= position.time + SAILING_EARLY_SECONDS)?.departure ?? null;
-        const claimIsDue = state.claim && state.claim <= position.time + EARLY_LEAVE_SECONDS &&
-          position.time <= state.claim + SAILING_LATE_SECONDS;
+        const due = open.filter((candidate) => candidate.departure <= leftAt + EARLY_LEAVE_SECONDS &&
+          candidate.departure >= leftAt - LATE_SECONDS).pop()?.departure ?? null;
+        const next = open.find((candidate) => candidate.departure > leftAt &&
+          candidate.departure <= leftAt + SAILING_EARLY_SECONDS)?.departure ?? null;
+        const claimIsDue = state.claim && state.claim <= leftAt + EARLY_LEAVE_SECONDS &&
+          leftAt <= state.claim + SAILING_LATE_SECONDS;
         // The trip it reports (Kitsap's feed) settles it.
         const tripDeparture = position.tripId ? today[routeId].find((sailing) => sailing.tripId === position.tripId &&
           sailing.from === state.terminal)?.departure ?? null : null;
@@ -685,6 +714,19 @@ export function buildSystemReferenceSchedule(routeId, now) {
   };
 }
 
+/**
+ * A boat's raw positions over the last hours, oldest first, for /debug/positions: replay a morning through
+ * buildSystemData to diagnose it (the add-ferry-system skill's troubleshooting.md).
+ * @param {string} systemId - System.
+ * @param {string} name - Boat name (any case).
+ * @return {object|null} {system, name, vesselId, positions} or null.
+ */
+export function getPositionHistory(systemId, name) {
+  const boat = (systemFleets[systemId] || []).find((candidate) => candidate.name.toLowerCase() === String(name).toLowerCase());
+  return boat ? {system: systemId, name: boat.name, vesselId: boat.vesselId,
+    positions: positionHistory[`${systemId}|${boat.vesselId}`] || []} : null;
+}
+
 /** When a system's boats last reported (epoch seconds), or 0. */
 export function latestReportTime(systemId) {
   return Math.max(0, ...Object.values(latestPositions[systemId] || {}).map((position) => position.time || 0));
@@ -747,7 +789,7 @@ export function importSystemState(state) {
 
 /** Forget all live state (tests). */
 export function resetSystemState() {
-  for (const store of [latestPositions, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts,
+  for (const store of [latestPositions, positionHistory, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts,
     unmatchedFeedBoats]) {
     for (const key of Object.keys(store)) delete store[key];
   }

@@ -170,6 +170,40 @@ describe('SystemVessels', () => {
     expect(buildSystemData(seattleTime + 30).vessels).toHaveLength(0);
   });
 
+  test('a boat off its berth isn\'t leaving until it\'s clear of the dock or moving; then it left when it first moved', () => {
+    // Lady Swift at Bremerton, 2 December 2026: 36 seconds after docking, a report off the berth took the 8:05.
+    const LADY_SWIFT = 'LdySwft';
+    const bff = {lat: systemTerminals.BFF.lat, lon: systemTerminals.BFF.lon};
+    const kitsap = (hhmmss) => {
+      const [hours, minutes, seconds = 0] = hhmmss.split(':').map(Number);
+      return gtfsInstant('2026-12-02', (hours * 3600) + (minutes * 60) + seconds, 'America/Los_Angeles');
+    };
+    const report = (place, hhmmss, speed) =>
+      updatePositions('kff', [{vehicleId: LADY_SWIFT, ...place, time: kitsap(hhmmss), speed, heading: 90, source: 'feed'}]);
+    const lady = (hhmmss) => boatRecord(buildSystemData(kitsap(hhmmss)), 'Lady Swift');
+    const local = (wsdot) => {
+      const seconds = localParts(getEpochSecondsFromWSDOT(wsdot), 'America/Los_Angeles').seconds;
+      return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`;
+    };
+    const offBerth = {lat: bff.lat + 0.0042, lon: bff.lon};
+    report(bff, '07:30', 20);
+    report(bff, '07:50:54', 0.5);
+    expect(lady('07:50:54')).toMatchObject({AtDock: true});
+    // Off the berth, slow: still docked, and the 8:05 isn't taken.
+    report(offBerth, '07:51:30', 3.5);
+    expect(lady('07:51:30')).toMatchObject({AtDock: true});
+    report(bff, '07:52:25', 0.3);
+    expect(lady('07:52:25')).toMatchObject({AtDock: true});
+    // Its real departure: off the berth at 8:06:30, clear at speed a little later. It left at 8:06:30, on the 8:05.
+    report(offBerth, '08:06:30', 4);
+    expect(lady('08:06:30')).toMatchObject({AtDock: true});
+    report({lat: bff.lat + 0.006, lon: bff.lon + 0.012}, '08:07:10', 20);
+    const left = lady('08:07:10');
+    expect(left).toMatchObject({AtDock: false});
+    expect(local(left.ScheduledDeparture)).toBe('08:05');
+    expect(getEpochSecondsFromWSDOT(left.LeftDock)).toBe(kitsap('08:06:30'));
+  });
+
   test('a boat listed out of service is shown while it runs sailings, and left out again after', () => {
     // King County lists Spirit of Kingston out of service while it runs West Seattle (1 December 2026).
     const SPIRIT_OF_KINGSTON = 338754000;

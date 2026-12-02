@@ -118,6 +118,10 @@ Systems and routes are in the app's order, grouped by state (`systemNames`, `sys
 - **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
   has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
   odd weekdays, days without service). WSF's doesn't have it.
+- **Leaving a dock:** a boat has left only once it's 0.8 km from its dock or doing 6 knots, timed from its
+  first report off the berth: a boat manoeuvring at the berth, or a jumping position, doesn't take a sailing.
+- **Position history:** `/debug/positions/<system>/<boat name>` lists a boat's raw positions over the last 8
+  hours, to replay a problem through `buildSystemData`.
 - **Sailing audit:** `src/systems/SailingAudit.js` judges each sailing 45 minutes after its time: did a shown boat
   leave on it, and if not, was a boat the server hid (or didn't match) moving on the route, or an alert in effect?
   It also flags two boats given one sailing. Sailings while the server was down or no boat reported aren't judged.

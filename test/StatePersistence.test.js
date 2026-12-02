@@ -59,6 +59,15 @@ describe('StatePersistence', () => {
     expect(exportCompletedMetrics().portLastDepartureDelayCache['test-port'].value).toBe(300);
   });
 
+  test('restores when docked boats arrived', () => {
+    const filePath = stateFilePath(directory);
+    importCompletedMetrics({boatArrivalCache: {'Walla Walla': 1796182127}});
+    saveState(filePath);
+    importCompletedMetrics({boatArrivalCache: {'Walla Walla': 1796182900}});
+    loadState(filePath);
+    expect(exportCompletedMetrics().boatArrivalCache['Walla Walla']).toBe(1796182127);
+  });
+
   test('ignores a corrupt file', () => {
     const filePath = stateFilePath(directory);
     fs.writeFileSync(filePath, '{not json');

@@ -1449,8 +1449,11 @@ export default {
  *  The structure is: { routePoints: string, progress: number, direction: string }.
  */
 // Completed-departure metrics (last delay and stop per boat and port), each tagged with its sailing day,
-// saved across restarts by StatePersistence.
+// saved across restarts by StatePersistence. Also when each docked boat arrived: without it, a restart
+// took the first sight of every docked boat for its arrival (1 December 2026: Walla Walla, docked at
+// Kingston, read as 14 minutes late, so its 7:00 from Edmonds was projected 7:06).
 const persistedMetricCaches = {
+  boatArrivalCache,
   boatLastDepartureDelayCache,
   boatLastStopCache,
   portLastStopCache,

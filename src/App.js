@@ -65,6 +65,7 @@ import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './Updat
 import GeoLocator from './GeoLocator.js';
 import { isWsfRoute } from '../data/systems/SystemRoutes.js';
 import {getTrials, recordTrial} from './systems/AisTrial.js';
+import {getAudit} from './systems/SailingAudit.js';
 import {
   buildSystemReferenceSchedule,
   getSystemDebug,
@@ -967,6 +968,13 @@ app.get('/debug/memory', (request, response) => {
   response.end(JSON.stringify({...memoryMegabytes(), uptimeMinutes: Math.round(process.uptime() / 60)}));
 });
 setInterval(() => logger.info(`Memory (MB): ${JSON.stringify(memoryMegabytes())}`), 10 * 60 * 1000).unref();
+
+// Each route's sailings since yesterday: which had a boat seen leaving, and why not (src/systems/SailingAudit.js).
+app.get('/debug/audit', (request, response) => {
+  response.setHeader('Content-Type', 'application/json');
+  response.writeHead(200);
+  response.end(JSON.stringify(getAudit(getCurrentEpochSeconds()), null, 2));
+});
 
 // Boats of ferries we may add, as AIS hears them (src/systems/AisTrial.js).
 app.get('/debug/ais-trial', (request, response) => {

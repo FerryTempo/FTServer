@@ -15,6 +15,8 @@ import {systemRoutes, systemTerminals} from '../../data/systems/SystemRoutes.js'
 import {changesOn} from './ServiceChanges.js';
 import {faresFor} from './SystemFares.js';
 import {boatForFeedId, systemFleets} from '../../data/systems/SystemFleets.js';
+import {distanceKm, distanceToPathKm} from './RouteGeometry.js';
+import {exportAudit, importAudit, observeSystem, resetAudit} from './SailingAudit.js';
 import {
   addDays, cancelledOnDay, gtfsInstant, lastDateOn, localParts, runsOnDay, sailingDayOf, sailingsOnDay, timetableCovers, timetableOn,
 } from './SystemTimetable.js';
@@ -86,30 +88,6 @@ function routeIdsOf(systemId) {
 
 function wsdotDate(epochSeconds) {
   return epochSeconds ? `/Date(${Math.round(epochSeconds * 1000)}-0000)/` : null;
-}
-
-/** Kilometres between two [lat, lon] points (flat-earth: harbour distances). */
-function distanceKm([lat1, lon1], [lat2, lon2]) {
-  const x = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
-  const y = lat2 - lat1;
-  return Math.hypot(x, y) * 111.32;
-}
-
-function distanceToPathKm(point, pathPoints) {
-  let best = Infinity;
-  for (let index = 1; index < pathPoints.length; index++) {
-    const [a, b] = [pathPoints[index - 1], pathPoints[index]];
-    const scale = Math.cos(a[0] * Math.PI / 180);
-    const ax = a[1] * scale;
-    const bx = b[1] * scale;
-    const px = point[1] * scale;
-    const dx = bx - ax;
-    const dy = b[0] - a[0];
-    const length = (dx * dx) + (dy * dy);
-    const t = length ? Math.max(0, Math.min(1, (((px - ax) * dx) + ((point[0] - a[0]) * dy)) / length)) : 0;
-    best = Math.min(best, distanceKm(point, [a[0] + (dy * t), (ax + (dx * t)) / scale]));
-  }
-  return best;
 }
 
 /**
@@ -292,6 +270,8 @@ export function buildSystemData(now) {
 
     // Each boat's place: docked where, on which route, moving or not.
     const boats = [];
+    // Boats reporting that aren't shown, and why (for the sailing audit).
+    const hidden = [];
     for (const boat of fleet) {
       const position = withFeedTrip(latestPositions[systemId]?.[boat.vesselId], boat.vesselId);
       const state = vesselState[boat.vesselId] ??= {};
@@ -304,10 +284,12 @@ export function buildSystemData(now) {
       }
       if (!terminal && !position.tripId && (position.speed ?? 0) <= DOCK_SPEED_KNOTS &&
         (!state.lastMoved || position.time - state.lastMoved > LAID_UP_SECONDS)) {
+        hidden.push({boat, position, reason: 'laid up'});
         continue;
       }
       const routeId = routeFor(systemId, boat, state, position, terminal, today);
       if (!routeId) {
+        hidden.push({boat, position, reason: 'off its routes'});
         continue;
       }
       if (terminal) {
@@ -387,6 +369,8 @@ export function buildSystemData(now) {
 
     // Out of service, by its operator, and carrying no sailing: left out (laid up, or moving between docks).
     const shown = boats.filter(({state, unlisted}) => !unlisted || carriesSailings(state, now));
+    hidden.push(...boats.filter((entry) => !shown.includes(entry))
+        .map(({boat, position}) => ({boat, position, reason: 'listed out of service by its operator'})));
     for (const {boat, position, state, routeId, spare} of shown) {
       const departing = systemTerminals[state.terminal];
       const arriving = systemTerminals[otherTerminal(routeId, state.terminal)];
@@ -440,6 +424,15 @@ export function buildSystemData(now) {
       }
       blocks[sailing.block] = {vesselId: boat.vesselId, slot: boat.slot};
     }
+    observeSystem(systemId, now, {
+      sailingDay,
+      today,
+      shown,
+      hidden,
+      positions: Object.values(latestPositions[systemId] || {}),
+      alerted: routeIdsOf(systemId).filter((routeId) => systemMessages[systemId] ||
+        feedAlerts[systemId]?.[routeId]?.length || changesOn(routeId, sailingDay).length),
+    });
     for (const routeId of routeIdsOf(systemId)) {
       // Cancelled sailings are listed as cancelled; no boat is given one.
       const cancelled = timetableCovers(timetable, sailingDay) ? cancelledOnDay(timetable, routeId, sailingDay) : [];
@@ -718,6 +711,7 @@ export function exportSystemState() {
     vesselState,
     blockBoats,
     takenSailings: Object.fromEntries(Object.entries(takenSailings).map(([key, set]) => [key, [...set]])),
+    audit: exportAudit(),
   };
 }
 
@@ -725,6 +719,7 @@ export function exportSystemState() {
 export function importSystemState(state) {
   Object.assign(vesselState, state?.vesselState || {});
   Object.assign(blockBoats, state?.blockBoats || {});
+  importAudit(state?.audit);
   for (const [key, departures] of Object.entries(state?.takenSailings || {})) {
     takenSailings[key] = new Set(departures);
   }
@@ -735,4 +730,5 @@ export function resetSystemState() {
   for (const store of [latestPositions, feedTrips, blockBoats, operatorInService, vesselState, takenSailings, systemMessages, feedAlerts]) {
     for (const key of Object.keys(store)) delete store[key];
   }
+  resetAudit();
 }

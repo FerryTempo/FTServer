@@ -37,16 +37,17 @@ describe('StatePersistence', () => {
     expect(getSailingLog('persist-test-port', [], now)).toEqual([[now - 600, 420, null, 1]]);
   });
 
-  test('restores the other systems\' boat states and sailings already gone', () => {
+  test('restores the other systems\' boat states, sailings already gone and sailing audit', () => {
+    const audit = {kff: {watchedAt: 950, gaps: [[0, 100]], days: {}}};
     importSystemState({vesselState: {9203: {docked: true, terminal: 'BFF', claim: 1000}},
-      takenSailings: {'kff-br|P50|2026-11-30': [900]}});
+      takenSailings: {'kff-br|P50|2026-11-30': [900]}, audit});
     expect(saveState(stateFilePath(directory))).toBe(true);
     resetSystemState();
     expect(exportSystemState().takenSailings).toEqual({});
 
     expect(loadState(stateFilePath(directory))).toBe(true);
     expect(exportSystemState()).toEqual({vesselState: {9203: {docked: true, terminal: 'BFF', claim: 1000}},
-      blockBoats: {}, takenSailings: {'kff-br|P50|2026-11-30': [900]}});
+      blockBoats: {}, takenSailings: {'kff-br|P50|2026-11-30': [900]}, audit});
     resetSystemState();
   });
 

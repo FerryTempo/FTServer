@@ -118,6 +118,11 @@ Systems and routes are in the app's order, grouped by state (`systemNames`, `sys
 - **Exact days:** the reference schedule's weekday and weekend times are only typical. Its `DatedDepartures`
   has each terminal's exact departures for the next 14 sailing days, and the app shows days from those (holidays,
   odd weekdays, days without service). WSF's doesn't have it.
+- **Sailing audit:** `src/systems/SailingAudit.js` judges each sailing 45 minutes after its time: did a shown boat
+  leave on it, and if not, was a boat the server hid (or didn't match) moving on the route, or an alert in effect?
+  It also flags two boats given one sailing. Sailings while the server was down or no boat reported aren't judged.
+  `/debug/audit` lists today's and yesterday's; Needs attention shows routes with a hidden boat moving, two or more
+  sailings without a boat, or a doubled sailing. It's saved with the state (`STATE_DIR`).
 - **Service changes:** what operators post but their feeds don't have (`data/systems/ServiceChanges.js`; applied by
   `src/systems/ServiceChanges.js`): cancelled service, and temporary weekday timetables. Cancelled sailings are
   `cancelled` in `PortSailingStates`, listed for today and tomorrow in `PortCancelledDepartures`, and not in

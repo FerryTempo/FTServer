@@ -12,6 +12,7 @@ import {faresThatDiffer} from '../systems/SystemFares.js';
 import {
   addDays, coveredThrough, localParts, sailingDayOf, sailingsOnDay, startOf, timetableCovers, timetableOn,
 } from '../systems/SystemTimetable.js';
+import {auditItems} from '../systems/SailingAudit.js';
 import {latestReportTime, systemTimetables} from '../systems/SystemVessels.js';
 import {refreshProblems} from '../systems/TimetableRefresh.js';
 
@@ -178,6 +179,7 @@ export function getAttentionItems(now, startedAt = serverStartedAt) {
     const departures = !timetableCovers(timetable, today) ? [] : Object.keys(systemRoutes)
         .filter((routeId) => systemRoutes[routeId].system === systemId)
         .flatMap((routeId) => sailingsOnDay(timetable, routeId, today).map((sailing) => sailing.departure));
+    items.push(...auditItems(systemId, systemNames[systemId], today, now));
     if (boatsAreMissing(departures, latestReportTime(systemId), now, startedAt)) {
       items.push({key: `boats:${systemId}`, text: `${systemNames[systemId]}: sailings are scheduled, but no boat has reported`});
     }

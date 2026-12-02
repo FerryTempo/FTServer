@@ -22,8 +22,11 @@ const MOVE_SECONDS = 15 * 60;
 const GAP_SECONDS = 3 * 60;
 const FRESH_SECONDS = 10 * 60;
 const KEEP_DAYS = 2;
-// Needs attention lists a route with this many sailings without a boat seen (one can be a real cancellation).
+// Needs attention lists a route with this many sailings without a boat seen (one can be a real cancellation),
+// and a route where none of this many watched sailings had a boat, whatever the reason (an alert in effect
+// all day hid that San Francisco Bay Ferry's Short Hop has no boat the server knows).
 const UNSEEN_FOR_ITEM = 2;
+const NONE_LEFT_FOR_ITEM = 3;
 
 /** systemId -> {watchedAt, gaps: [[from, to]], days: {day: {sailings, left, moves, doubles, alerted}}} */
 let audits = {};
@@ -178,7 +181,11 @@ export function auditItems(systemId, systemName, sailingDay, now) {
         `${explained.length > 1 ? 's' : ''} today (${times(explained)}) had no boat shown, but ` +
         `${explained[0].reason}: see /debug/audit`});
     }
-    if (unseen.length >= UNSEEN_FOR_ITEM) {
+    const watched = result.judged - result.unwatched;
+    if (!result.left && watched >= NONE_LEFT_FOR_ITEM) {
+      items.push({key: `audit:${routeId}:none`, text: `${name}: none of its ${watched} sailings watched today had ` +
+        'a boat leaving: is its boat in the fleet, and reporting? See /debug/audit'});
+    } else if (unseen.length >= UNSEEN_FOR_ITEM) {
       items.push({key: `audit:${routeId}:unseen`, text: `${name}: ${unseen.length} sailings today ` +
         `(${times(unseen)}) had no boat seen leaving: cancelled, or a boat missing? See /debug/audit`});
     }

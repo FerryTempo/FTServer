@@ -108,6 +108,12 @@ describe('Sailing audit', () => {
     resetSystemState();
   });
 
+  test('a route where no watched sailing had a boat is an item, even under an alert', () => {
+    watch('16:00', '17:55', () => ({alerted: ['kcwt-ws']}));
+    expect(auditItems('kcwt', 'King County Water Taxi', DAY, seattle('17:55')).map((item) => item.key))
+        .toEqual(['audit:kcwt-ws:none']);
+  });
+
   test('sailings settle 45 minutes after their time', () => {
     expect(SETTLE_SECONDS).toBe(45 * 60);
   });

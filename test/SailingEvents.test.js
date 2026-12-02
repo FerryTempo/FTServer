@@ -28,6 +28,19 @@ describe('Sailing states and vessel events', () => {
         expect(states.map((state) => state.State)).toEqual(['boarding', 'upcoming']);
     });
 
+    test('a past sailing never seen leaving reads unseen once a later one has left, or 3 hours on', () => {
+        // Seattle–Bremerton, 2 December 2026: early sailings lost to restarts, a later one seen leaving.
+        storage.setSailingDepartureDelay(key, day + 9000, 100, 1, day + 9100);
+        storage.setSailingState(key, day + 9000, 'departed', day + 9100, 3, day + 9100);
+        const schedule = [[day, 1], [day + 5000, 1], [day + 9000, 1], [day + 12000, 1], [day + 20000, 1, 'boarding']];
+        const states = storage.getSailingStates(key, schedule, day + 13000);
+        // The 12000 is under 3 hours past and nothing after it has left: still upcoming. Boarding stays boarding.
+        expect(states.map((state) => state.State)).toEqual(['unseen', 'unseen', 'departed', 'upcoming', 'boarding']);
+        expect(storage.getSailingStates(key, schedule, day + 12000 + 3 * 3600 + 1)[3].State).toBe('unseen');
+        // A sailing still to come is upcoming.
+        expect(storage.getSailingStates(key, [[day + 30000, 1]], day + 13000)[0].State).toBe('upcoming');
+    });
+
     test('a repeat departure within 15 minutes updates the first event', () => {
         const event = {boat: 3, kind: 'departure', terminal: 7, route: 'sea-bi', vesselPosition: 1};
         storage.recordVesselEvent(key, {...event, time: day + 600}, day + 600);

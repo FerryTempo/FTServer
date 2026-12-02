@@ -6,6 +6,8 @@
  */
 // Sailing days of crossing times kept for the estimate's average (see addCrossingSample).
 const CROSSING_HISTORY_DAYS = 7;
+// A past sailing never seen leaving reads 'unseen' this long after its time (as FerryTempo's oldest live sailing).
+const UNSEEN_AFTER_SECONDS = 3 * 60 * 60;
 
 class StorageManager {
     /**
@@ -459,17 +461,24 @@ class StorageManager {
         const sailingDayId = this.getSailingDayId(epochSeconds);
         const log = this.sailingLogStorage[key]?.sailingDayId === sailingDayId ? this.sailingLogStorage[key] : {};
         const scheduleEntries = new Map(scheduleList.map((entry) => [this.getScheduledDeparture(entry), entry]));
-        return this.getSailingLog(key, scheduleList, epochSeconds).map((row) => {
+        const rows = this.getSailingLog(key, scheduleList, epochSeconds);
+        const lastDeparted = Math.max(-Infinity, ...rows.filter((row) => row[1] !== null).map((row) => row[0]));
+        return rows.map((row) => {
             const [scheduledDeparture, departureDelay, crossingTime, vesselPosition, rowStatus] = row;
             const scheduleEntry = scheduleEntries.get(scheduledDeparture);
             // A cancellation (the log's fifth element) outranks any other state;
             // a skipped sailing (never departed, the boat moved on) reads as
-            // 'skipped'.
+            // 'skipped'. An upcoming one that's past and was never seen leaving reads 'unseen' once a later
+            // sailing here has left, or UNSEEN_AFTER_SECONDS after its time, so 'upcoming' means still to
+            // leave (Seattle–Bremerton, 2 December 2026: a morning lost to restarts stayed upcoming all day).
+            const scheduled = this.getScheduledStatus(scheduleEntry);
+            const unseen = scheduled === 'upcoming' && scheduledDeparture < epochSeconds &&
+                (scheduledDeparture < lastDeparted || scheduledDeparture < epochSeconds - UNSEEN_AFTER_SECONDS);
             return {
                 ScheduledDeparture: scheduledDeparture,
                 State: rowStatus === 'cancelled' ? 'cancelled' :
                     log.statuses?.[scheduledDeparture] ||
-                    (departureDelay !== null ? 'departed' : rowStatus || this.getScheduledStatus(scheduleEntry)),
+                    (departureDelay !== null ? 'departed' : rowStatus || (unseen ? 'unseen' : scheduled)),
                 ActualDeparture: log.actualDepartures?.[scheduledDeparture] ?? null,
                 DepartureDelay: departureDelay,
                 CrossingTime: crossingTime,

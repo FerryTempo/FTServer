@@ -89,6 +89,9 @@ fifth status element when there is one: `"cancelled"` (WSF terminal sailing spac
 while WSF lists it and kept for the sailing day) or `"skipped"` (never departed, though the same vessel
 position departed this terminal both before and after it). Rows without a status stay four elements long.
 
+`PortSailingStates` reads `"unseen"` for a past sailing never seen leaving, once a later sailing from that
+terminal has left or 3 hours after its time (as after a restart), so `"upcoming"` means still to leave.
+
 New completed metrics are ordered by actual departure time, use the existing WSF
 sailing-day boundary (3am Pacific), and are `null` until a qualifying event is
 observed that day. They use in-memory observation history, which resets on server

@@ -69,6 +69,12 @@ const UNLISTED_SAILING_SECONDS = 45 * 60;
 // departure time is its first report off the berth.
 const LEAVE_CONFIRM_KM = 0.8;
 const LEAVE_CONFIRM_KNOTS = 6;
+// A boat underway this close to a dock and this slow has docked: AIS reports can be minutes apart, so the one
+// report while it's in may catch it arriving or leaving (Guy V. Molinari at Whitehall, 2 December 2026: 0.21 km,
+// 2.5 knots; the stricter DOCK_SPEED_KNOTS missed it, and its round trip with it).
+const ARRIVE_DOCK_KNOTS = 5;
+// Underway longer than this many crossings, a boat must have docked and left again between reports.
+const MISSED_CROSSINGS = 2;
 // Each boat's raw positions this long, for /debug/positions and replaying a morning through this code.
 const POSITION_HISTORY_SECONDS = 8 * 60 * 60;
 // Boats leave up to this long before a sailing's time and are still on it.
@@ -245,7 +251,8 @@ function dockedTerminal(systemId, state, position) {
       (position.speed ?? 0) <= DOCK_SPEED_KNOTS * 1.5) {
     return nearest.abbrev;
   }
-  return nearest.km <= DOCK_RADIUS_KM && (position.speed ?? 0) <= DOCK_SPEED_KNOTS ? nearest.abbrev : null;
+  const knots = state.docked ? DOCK_SPEED_KNOTS : ARRIVE_DOCK_KNOTS;
+  return nearest.km <= DOCK_RADIUS_KM && (position.speed ?? 0) <= knots ? nearest.abbrev : null;
 }
 
 /** The route a boat is on: from its dock if only one route uses it, else the nearest path (sticky). */
@@ -431,6 +438,19 @@ export function buildSystemData(now) {
           const key = takenKey(routeId, state.terminal, sailingDayOf(state.sailing, timetable.timeZone));
           (takenSailings[key] ??= new Set()).add(state.sailing);
         }
+      } else if (state.leftAt &&
+        position.time - state.leftAt > MISSED_CROSSINGS * systemRoutes[routeId].defaultCrossingSeconds) {
+        // It docked and left again between reports: from the terminal it's heading away from, on the sailing
+        // due there (the latest within a crossing of now), else none.
+        const from = departedTerminalByHeading(routeId, position);
+        const crossing = systemRoutes[routeId].defaultCrossingSeconds;
+        const key = takenKey(routeId, from, sailingDay);
+        const due = today[routeId].filter((candidate) => candidate.from === from && !takenSailings[key]?.has(candidate.departure) &&
+          candidate.departure <= position.time && candidate.departure >= position.time - crossing).pop()?.departure ?? null;
+        state.terminal = from;
+        state.sailing = due;
+        state.leftAt = due ?? position.time;
+        if (due) (takenSailings[key] ??= new Set()).add(due);
       } else if (!state.terminal || !systemRoutes[routeId].terminals.includes(state.terminal)) {
         state.terminal = departedTerminalByHeading(routeId, position);
         state.sailing = null;

@@ -260,6 +260,42 @@ describe('SystemVessels', () => {
     expect(boatRecord(buildSystemData(kitsap('10:25')), 'Solano')).toBeUndefined();
   });
 
+  test('with AIS minutes apart, one slow report near a dock docks a boat, and a missed round trip is caught', () => {
+    // Guy V. Molinari, 2 December 2026 (New York): left Whitehall 12:35 on the 12:30; its next reports were at
+    // Whitehall at 13:34 (0.21 km, 2.5 knots) and leaving at 13:36: a whole round trip unseen.
+    const MOLINARI = 366952790;
+    const wht = (km, speed, time) => position(MOLINARI, {lat: WHITEHALL.lat - (km / 111), lon: WHITEHALL.lon}, at(time), speed, 215);
+    const molinari = (time) => boatRecord(buildSystemData(at(time)), 'Guy V. Molinari');
+    updatePositions('sif', [position(MOLINARI, WHITEHALL, at('12:28'))]);
+    buildSystemData(at('12:28'));
+    updatePositions('sif', [wht(0.9, 14, '12:36')]);
+    expect(localTime(molinari('12:36').ScheduledDeparture)).toBe('12:30');
+    updatePositions('sif', [position(MOLINARI, MID_HARBOUR, at('12:45'), 15, 215)]);
+    buildSystemData(at('12:45'));
+    // At Whitehall again at 2.5 knots: docked.
+    updatePositions('sif', [wht(0.21, 2.5, '13:34')]);
+    expect(molinari('13:34')).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'WHT'});
+    // Leaving: on the 13:30.
+    updatePositions('sif', [wht(0.8, 13.5, '13:36')]);
+    const left = molinari('13:36');
+    expect(left).toMatchObject({AtDock: false});
+    expect(localTime(left.ScheduledDeparture)).toBe('13:30');
+  });
+
+  test('a boat underway over two crossings with no dock seen is on the sailing due where it came from', () => {
+    const MOLINARI = 366952790;
+    const molinari = (time) => boatRecord(buildSystemData(at(time)), 'Guy V. Molinari');
+    updatePositions('sif', [position(MOLINARI, WHITEHALL, at('12:28'))]);
+    buildSystemData(at('12:28'));
+    updatePositions('sif', [position(MOLINARI, {lat: WHITEHALL.lat - 0.008, lon: WHITEHALL.lon}, at('12:36'), 14, 215)]);
+    buildSystemData(at('12:36'));
+    // No report near either dock until 13:40, mid-harbour, heading for St. George again.
+    updatePositions('sif', [position(MOLINARI, MID_HARBOUR, at('13:40'), 15, 215)]);
+    const record = molinari('13:40');
+    expect(record).toMatchObject({AtDock: false, DepartingTerminalAbbrev: 'WHT'});
+    expect(localTime(record.ScheduledDeparture)).toBe('13:30');
+  });
+
   test('stale or far-off boats are left out', () => {
     updatePositions('sif', [position(OLLIS, ST_GEORGE, at('07:00'))]);
     expect(buildSystemData(at('07:25')).vessels).toHaveLength(1);

@@ -6,7 +6,7 @@ import WebSocket from 'ws'; // Using ES module syntax
 import { getBoundingBoxes, getBoatMMSIList, handleShipProgress, getFTData, updateAISData } from './RouteUtilities.js';
 import { systemFleets } from '../data/systems/SystemFleets.js';
 import { systemRoutes } from '../data/systems/SystemRoutes.js';
-import { CLASS_B_TYPES, trialBoats, trialReport } from './systems/AisTrial.js';
+import v8 from 'v8';
 
 // Boats of other systems (src/systems): their positions go to the main thread as they come, not through
 // the WSF route assignment.
@@ -172,7 +172,7 @@ function subscribe(apiKey) {
     let subscriptionMessage = {
         Apikey: apiKey,
         BoundingBoxes: [...getBoundingBoxes(), ...getSystemBoundingBoxes()],
-        FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys(), ...trialBoats.map((boat) => boat.mmsi)],
+        FiltersShipMMSI: [...getBoatMMSIList(), ...systemByMMSI.keys()],
         // Class A only: asking for Class B too (2026-12-01) ran the server out of memory, likely by bringing
         // every small boat in the boxes.
         FilterMessageTypes: ["PositionReport"]
@@ -188,14 +188,6 @@ function aisMessageHandler(message) {
     latestActivityTime = new Date(); // Note that the connection is alive
     try {
         const aisMessage = JSON.parse(message);
-        const trial = trialReport(aisMessage);
-        if (trial) {
-            parentPort.postMessage({ type: "aisTrial", data: trial });
-            return;
-        }
-        if (CLASS_B_TYPES.some((type) => aisMessage?.Message?.[type])) {
-            return; // Only trial boats' are used.
-        }
         if (handleSystemPosition(aisMessage)) {
             return;
         }
@@ -228,4 +220,6 @@ function checkForActivity() {
 function updateParent() {
     const data = getFTData();
     parentPort.postMessage({ type: "vesselData", data: data });
+    // This thread's own heap: the main thread's process.memoryUsage() doesn't include it.
+    parentPort.postMessage({ type: "memory", heap: v8.getHeapStatistics().used_heap_size });
 }

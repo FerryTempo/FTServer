@@ -64,7 +64,6 @@ import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
 import GeoLocator from './GeoLocator.js';
 import { isWsfRoute } from '../data/systems/SystemRoutes.js';
-import {getTrials, recordTrial} from './systems/AisTrial.js';
 import {getAudit} from './systems/SailingAudit.js';
 import {
   buildSystemReferenceSchedule,
@@ -114,8 +113,8 @@ const notificationEvaluator = new NotificationEvaluator(
     logger,
     liveActivityStore,
 );
-// The latest processed data, served by the route endpoints from memory (AppData keeps the last hour for
-// the debug views). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
+// The latest processed data, served by the route endpoints from memory (AppData keeps the last
+// debugEventLimit snapshots for the debug views). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
 let latestSnapshot = null;
 // One vessel poll at a time: overlapping polls could finish out of order and process older data last.
 let vesselFetchInFlight = false;
@@ -959,8 +958,13 @@ app.get('/debug/systems', (request, response) => {
 });
 
 // The server's memory, in MB (Render restarts it past its limit), and how long it has run.
+// The AIS worker's own heap (it reports it every minute).
+let aisWorkerHeap = null;
 function memoryMegabytes() {
-  return Object.fromEntries(Object.entries(process.memoryUsage()).map(([key, bytes]) => [key, Math.round(bytes / 1048576)]));
+  return {
+    ...Object.fromEntries(Object.entries(process.memoryUsage()).map(([key, bytes]) => [key, Math.round(bytes / 1048576)])),
+    aisWorkerHeapMB: aisWorkerHeap === null ? null : Math.round(aisWorkerHeap / 1048576),
+  };
 }
 app.get('/debug/memory', (request, response) => {
   response.setHeader('Content-Type', 'application/json');
@@ -974,13 +978,6 @@ app.get('/debug/audit', (request, response) => {
   response.setHeader('Content-Type', 'application/json');
   response.writeHead(200);
   response.end(JSON.stringify(getAudit(getCurrentEpochSeconds()), null, 2));
-});
-
-// Boats of ferries we may add, as AIS hears them (src/systems/AisTrial.js).
-app.get('/debug/ais-trial', (request, response) => {
-  response.setHeader('Content-Type', 'application/json');
-  response.writeHead(200);
-  response.end(JSON.stringify(getTrials(), null, 2));
 });
 
 // Endpoint for fetching route data.
@@ -1326,9 +1323,11 @@ const insertAppData = db.prepare(`
     json(?)
   )
 `);
+// Only as many snapshots as /debug shows (10 minutes). An hour of them, each about half a megabyte with the
+// other systems' routes, outgrew Render's memory limit and restarted the server (1 December 2026).
 const purgeAppData = db.prepare(`
   DELETE from AppData
-  WHERE saveDate <= unixepoch('now', '-60 minutes')
+  WHERE id <= (SELECT max(id) FROM AppData) - ?
 `);
 
 // Start the data processing loop.
@@ -1367,7 +1366,7 @@ const fetchAndProcessData = () => {
 
         // Keep a row for the debug views, and purge any beyond the expiration limit.
         insertAppData.run(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));
-        purgeAppData.run();
+        purgeAppData.run(debugEventLimit);
       })
       .catch((error) => logger.error(`WSDOT is returning: ${error}`))
       .finally(() => {
@@ -1566,8 +1565,8 @@ if ((ais_key == undefined) || (ais_key == 'undefined') || (ais_key == null)) {
         updateSystemPositions(message.systemId, [message.data]);
       }
 
-      if (message.type === "aisTrial") {
-        recordTrial(message.data);
+      if (message.type === "memory") {
+        aisWorkerHeap = message.heap;
       }
 
       if (message.type === "disconnected") {

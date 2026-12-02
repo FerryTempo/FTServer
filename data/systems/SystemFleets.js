@@ -3,7 +3,9 @@
  * per boat: these systems publish no boat assignments. VesselIDs are 9000+ so they never meet WSF's.
  * MMSIs are from public AIS registries (MarineTraffic, VesselFinder, MyShipTracking), checked 2026-11-29.
  * Kitsap's boats are matched by the name Kitsap's realtime feed gives them (`feedId`, an abbreviation such as
- * "LdySwft"; others by their name's letters in order) and keep to their class's routes (`routes`).
+ * "LdySwft"; others by their name's letters in order) and keep to their class's routes (`routes`). Commander and
+ * Enetai, which run Southworth, aren't in that feed (2026-12-02: no Southworth sailing had a boat): their AIS is
+ * (MMSIs from VesselFinder, 2026-12-02).
  */
 const FAST = ['kff-br', 'kff-ki', 'kff-so'];
 const FOOT = ['kff-po', 'kff-an'];
@@ -22,8 +24,8 @@ export const systemFleets = {
     {name: 'Reliance', vesselId: 9202, slot: 2, feedId: 'Relnce', routes: FAST},
     {name: 'Lady Swift', vesselId: 9203, slot: 3, feedId: 'LdySwft', routes: FAST},
     {name: 'Finest', vesselId: 9204, slot: 4, feedId: 'Finest', routes: FAST},
-    {name: 'Commander', vesselId: 9205, slot: 5, routes: FAST},
-    {name: 'Enetai', vesselId: 9206, slot: 6, routes: FAST},
+    {name: 'Commander', vesselId: 9205, mmsi: 368206360, slot: 5, routes: FAST},
+    {name: 'Enetai', vesselId: 9206, mmsi: 368151810, slot: 6, routes: FAST},
     {name: 'Solano', vesselId: 9207, slot: 7, feedId: 'Solano', routes: FAST},
     {name: 'Waterman', vesselId: 9208, slot: 1, routes: FOOT},
     {name: 'Carlisle II', vesselId: 9209, slot: 2, routes: FOOT},

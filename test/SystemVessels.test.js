@@ -596,6 +596,15 @@ describe('Kitsap', () => {
     expect(getEpochSecondsFromWSDOT(record.ScheduledDeparture)).toBe(second.departure);
   });
 
+  test('Commander, on AIS only, at Southworth runs the Southworth route', () => {
+    const southworth = {lat: systemTerminals.SFF.lat, lon: systemTerminals.SFF.lon};
+    const sailing = sailingsOnDay(systemTimetables.kff, 'kff-so', '2026-12-02').find((leg) => leg.from === 'SFF');
+    updatePositions('kff', [{mmsi: '368206360', ...southworth, speed: 0, heading: 0, time: sailing.departure - 300,
+      source: 'ais'}]);
+    expect(boatRecord(buildSystemData(sailing.departure - 300), 'Commander'))
+        .toMatchObject({OpRouteAbbrev: ['kff-so'], DepartingTerminalAbbrev: 'SFF'});
+  });
+
   test('foot ferries keep to the foot routes', () => {
     // Admiral Pete idle at Bremerton is on a foot route, never the fast ferry's.
     updatePositions('kff', [{vehicleId: 'AdmPete', ...BREMERTON, speed: 0, heading: 0, time: at('12:00'), source: 'feed'}]);

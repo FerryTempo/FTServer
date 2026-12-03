@@ -500,6 +500,8 @@ export function buildSystemData(now) {
           if (state.docked && state.terminal === terminal) {
             // The trip it reports, else the one the trip updates name it for next.
             const tripId = position.tripId || nextFeedTripId(systemId, boat.vesselId, position, now);
+            // Tied up: its feed gives running boats their trip, and this one has none (a spare).
+            if (position.reportsTrips && !tripId) return [];
             const tripSailing = tripId ? today[routeId].find((sailing) => sailing.tripId === tripId &&
               sailing.from === terminal)?.departure ?? null : null;
             return [{vesselId: boat.vesselId, docked: true, active, dockedSince: state.dockedSince, tripSailing,

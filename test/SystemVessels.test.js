@@ -740,6 +740,26 @@ describe('Kitsap', () => {
         .toMatchObject({OpRouteAbbrev: ['kff-so'], DepartingTerminalAbbrev: 'SFF'});
   });
 
+  test('a boat tied up at the dock (no trip in Kitsap\'s feed) takes no sailing', () => {
+    // 2 December 2026: Lady Swift in from Seattle at 18:07 and tied up at Bremerton, reporting no trip,
+    // was given the 19:05 (run by Reliance, missing from the feed) and shown 42 minutes late.
+    const kitsap = (time, speed, tripId) => ({vehicleId: 'LdySwft', ...BREMERTON, speed, heading: 0, time,
+      routeHint: tripId ? 'kff-br' : null, tripId, source: 'feed', reportsTrips: true});
+    const trip = sailingsOnDay(systemTimetables.kff, 'kff-br', '2026-12-02')
+        .find((sailing) => sailing.from === 'BFF' && sailing.departure >= at('19:00')).tripId;
+    updatePositions('kff', [kitsap(at('18:06'), 10, null)]);
+    buildSystemData(at('18:06'));
+    updatePositions('kff', [kitsap(at('18:08'), 0, null)]);
+    buildSystemData(at('18:08'));
+    updatePositions('kff', [kitsap(at('19:30'), 0, null)]);
+    const tiedUp = boatRecord(buildSystemData(at('19:30')), 'Lady Swift');
+    expect(tiedUp.ScheduledDeparture).toBeNull();
+    expect(tiedUp.VesselWatchShutFlag).toBe('1');
+    // Reporting the trip, she's on it (late).
+    updatePositions('kff', [kitsap(at('19:31'), 0, trip)]);
+    expect(boatRecord(buildSystemData(at('19:31')), 'Lady Swift').ScheduledDeparture).not.toBeNull();
+  });
+
   test('foot ferries keep to the foot routes', () => {
     // Admiral Pete idle at Bremerton is on a foot route, never the fast ferry's.
     updatePositions('kff', [{vehicleId: 'AdmPete', ...BREMERTON, speed: 0, heading: 0, time: at('12:00'), source: 'feed'}]);

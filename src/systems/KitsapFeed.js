@@ -14,7 +14,8 @@ const METRES_PER_SECOND_IN_KNOTS = 1.943844;
 /**
  * Kitsap vehicle positions as SystemVessels positions.
  * @param {Array<object>} vehicles - From decodeVehiclePositions.
- * @return {Array<object>} {vehicleId, lat, lon, speed, heading, time, routeHint, tripId, source}.
+ * @return {Array<object>} {vehicleId, lat, lon, speed, heading, time, routeHint, tripId, source, reportsTrips}.
+ *     Kitsap gives a running boat its trip, at the dock too: one without a trip is tied up.
  */
 export function kitsapPositions(vehicles) {
   return vehicles
@@ -29,6 +30,7 @@ export function kitsapPositions(vehicles) {
         routeHint: systemFeeds.kff.routes[vehicle.routeId] || null,
         tripId: vehicle.tripId || null,
         source: 'feed',
+        reportsTrips: true,
       }));
 }
 

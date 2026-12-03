@@ -773,6 +773,32 @@ describe('San Francisco Bay Ferry', () => {
   const OAKLAND = {lat: 37.79509, lon: -122.27976};
   const ALAMEDA = {lat: 37.79076, lon: -122.29398};
 
+  test('a boat tied up near its dock overnight takes no sailing when it comes back to the dock', () => {
+    // 3 December 2026: Carina docked at Seaplane Lagoon, then lay overnight at the layup berth 0.7 km off
+    // (never toward San Francisco, so never "left"). Coming back to the dock at 06:13, she was taken to leave
+    // on a sailing another boat had (two boats on Seaplane's 06:00 and 06:30).
+    const day = '2026-12-03';
+    const at = (hhmm) => gtfsInstant(day, hhmm.split(':').reduce((h, m) => (h * 3600) + (m * 60)), PACIFIC);
+    const seaplane = {lat: systemTerminals.SPL.lat, lon: systemTerminals.SPL.lon};
+    const layup = {lat: 37.770748, lon: -122.300145};
+    const carina = (place, hhmm, speed = 0) => updatePositions('sfb', [{vehicleId: 'Carina', ...place, speed,
+      heading: 0, time: at(hhmm), source: 'feed'}]);
+    carina(seaplane, '00:30');
+    buildSystemData(at('00:30'));
+    for (const hhmm of ['00:40', '01:00', '03:00', '06:10']) {
+      carina(layup, hhmm);
+      buildSystemData(at(hhmm));
+    }
+    // Under way from the layup berth to the dock: on no sailing.
+    carina({lat: 37.7716, lon: -122.3010}, '06:16', 8.7);
+    expect(boatRecord(buildSystemData(at('06:16')), 'Carina').ScheduledDeparture).toBeNull();
+    // At the dock, she takes the next sailing.
+    carina(seaplane, '06:22');
+    const docked = boatRecord(buildSystemData(at('06:22')), 'Carina');
+    expect(docked).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'SPL'});
+    expect(docked.ScheduledDeparture).not.toBeNull();
+  });
+
   test('the water shuttle, Woodstock, runs the Short Hop, and the big boats never do', () => {
     // Woodstock at Jack London Square's shuttle dock as 511 reports it, before a Tuesday sailing from there.
     const sailing = sailingsOnDay(systemTimetables.sfb, 'sfb-sh', '2026-12-01').find((leg) => leg.from === 'JLS');

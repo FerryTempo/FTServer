@@ -402,9 +402,10 @@ export function buildSystemData(now) {
       if (terminal) {
         delete state.undockedSince;
       } else if (state.docked && state.terminal && !hasLeft(systemId, state, position)) {
-        // Off the berth, but not yet clear of the dock: still docked until it is.
+        // Off the berth, but not yet clear of the dock: still docked until it is. Unless it has sat there,
+        // with no trip, past the laid-up time: tied up nearby (Seaplane Lagoon's layup berth, 0.7 km off).
         state.undockedSince ??= position.time;
-        terminal = state.terminal;
+        if (position.tripId || position.time - state.undockedSince <= LAID_UP_SECONDS) terminal = state.terminal;
       }
       if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
         state.lastMoved = position.time;
@@ -412,6 +413,8 @@ export function buildSystemData(now) {
       if (!terminal && !position.tripId && (position.speed ?? 0) <= DOCK_SPEED_KNOTS &&
         (!state.lastMoved || position.time - state.lastMoved > LAID_UP_SECONDS)) {
         hidden.push({boat, position, reason: 'laid up'});
+        // Off its dock: moving from here (to the dock) isn't leaving it on a sailing.
+        Object.assign(state, {docked: false, claim: null, sailing: null, leftAt: null, undockedSince: undefined});
         continue;
       }
       // The trip it reports, else the one the trip updates name it for next, also decides its route at a dock

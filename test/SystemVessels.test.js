@@ -799,6 +799,31 @@ describe('San Francisco Bay Ferry', () => {
     expect(docked.ScheduledDeparture).not.toBeNull();
   });
 
+  test('a boat docked at the next terminal in one report left the first on its sailing', () => {
+    // 3 December 2026, Lyra's reports from 511: Mare Island's 05:15, 0.6 km to Vallejo. She went from docked
+    // at Mare Island to docked at Vallejo, never seen leaving, so no Mare Island sailing was logged.
+    const day = '2026-12-03';
+    const at = (hms) => gtfsInstant(day, hms.split(':').reduce((t, part) => (t * 60) + Number(part), 0), PACIFIC);
+    const tripId = '20261102_20270228_vjo_am1_vjo_1';
+    const report = (hms, lat, lon, speed) => {
+      updatePositions('sfb', [{vehicleId: 'Lyra', lat, lon, speed, heading: 0, time: at(hms), tripId,
+        routeHint: ['sfb-vj', 'sfb-mi'], source: 'feed'}]);
+      return boatRecord(buildSystemData(at(hms)), 'Lyra');
+    };
+    report('05:15:02', 38.1015015, -122.2693100, 0);
+    report('05:16:31', 38.1015701, -122.2693710, 2.6);
+    report('05:18:02', 38.1022606, -122.2686234, 3.5);
+    report('05:19:32', 38.1008301, -122.2661133, 6.1);
+    report('05:21:02', 38.0996895, -122.2634430, 4.3);
+    // Stopped at Vallejo: under way from Mare Island for this pass, docked at Vallejo at the next.
+    const hop = report('05:22:33', 38.0998802, -122.2628403, 0);
+    expect(hop).toMatchObject({AtDock: false, DepartingTerminalAbbrev: 'MAR', OpRouteAbbrev: ['sfb-mi']});
+    expect(getEpochSecondsFromWSDOT(hop.ScheduledDeparture)).toBe(at('05:15:00'));
+    // Left when she began moving off the dock.
+    expect(getEpochSecondsFromWSDOT(hop.LeftDock)).toBe(at('05:16:31'));
+    expect(boatRecord(buildSystemData(at('05:22:43')), 'Lyra')).toMatchObject({AtDock: true, DepartingTerminalAbbrev: 'VJO'});
+  });
+
   test('the water shuttle, Woodstock, runs the Short Hop, and the big boats never do', () => {
     // Woodstock at Jack London Square's shuttle dock as 511 reports it, before a Tuesday sailing from there.
     const sailing = sailingsOnDay(systemTimetables.sfb, 'sfb-sh', '2026-12-01').find((leg) => leg.from === 'JLS');

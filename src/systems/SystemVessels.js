@@ -399,7 +399,12 @@ export function buildSystemData(now) {
         continue;
       }
       let terminal = dockedTerminal(systemId, state, position);
-      if (terminal) {
+      // Docked at another terminal in one report (Mare Island to Vallejo, 0.6 km): it left the first on its
+      // sailing, when it began moving there, so it's under way for this pass and docks at the next.
+      if (terminal && state.docked && state.terminal && terminal !== state.terminal) {
+        terminal = null;
+        state.undockedSince = state.movingAtDockSince ?? state.undockedSince ?? position.time;
+      } else if (terminal) {
         delete state.undockedSince;
       } else if (state.docked && state.terminal && !hasLeft(systemId, state, position)) {
         // Off the berth, but not yet clear of the dock: still docked until it is. Unless it has sat there,
@@ -409,6 +414,9 @@ export function buildSystemData(now) {
       }
       if ((position.speed ?? 0) > DOCK_SPEED_KNOTS) {
         state.lastMoved = position.time;
+        if (state.docked) state.movingAtDockSince ??= position.time;
+      } else {
+        delete state.movingAtDockSince;
       }
       if (!terminal && !position.tripId && (position.speed ?? 0) <= DOCK_SPEED_KNOTS &&
         (!state.lastMoved || position.time - state.lastMoved > LAID_UP_SECONDS)) {

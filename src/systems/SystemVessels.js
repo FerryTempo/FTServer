@@ -889,10 +889,13 @@ export function getSystemDebug(now) {
  * Each boat's place and the sailings already gone, for StatePersistence: a restart that forgot them
  * reopened sailings already made, and the next departure was logged against one (Pier 50's 06:45,
  * 2026-11-30).
- * @return {object} {vesselState, takenSailings}.
+ * @param {object} options - withHistory: each boat's raw positions too.
+ * @return {object} {vesselState, takenSailings}, and positionHistory if asked.
  */
-export function exportSystemState() {
+export function exportSystemState({withHistory = false} = {}) {
   return {
+    // Raw positions, so a deploy doesn't wipe what /debug/positions replays a problem from.
+    ...(withHistory ? {positionHistory} : {}),
     vesselState,
     blockBoats,
     takenSailings: Object.fromEntries(Object.entries(takenSailings).map(([key, set]) => [key, [...set]])),
@@ -902,6 +905,7 @@ export function exportSystemState() {
 
 /** Restore exportSystemState's output. */
 export function importSystemState(state) {
+  Object.assign(positionHistory, state?.positionHistory || {});
   Object.assign(vesselState, state?.vesselState || {});
   Object.assign(blockBoats, state?.blockBoats || {});
   importAudit(state?.audit);

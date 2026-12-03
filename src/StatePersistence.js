@@ -30,9 +30,10 @@ export function stateFilePath(directory = process.env.STATE_DIR) {
 /**
  * Save the current state. Synchronous, so it can run in a shutdown handler.
  * @param {string|null} filePath - From stateFilePath.
+ * @param {object} options - withHistory: the other systems' raw positions too (megabytes: at shutdown only).
  * @return {boolean} Whether a file was written.
  */
-export function saveState(filePath = stateFilePath()) {
+export function saveState(filePath = stateFilePath(), {withHistory = false} = {}) {
   if (!filePath) return false;
   try {
     const state = {
@@ -40,7 +41,7 @@ export function saveState(filePath = stateFilePath()) {
       savedAt: Math.floor(Date.now() / 1000),
       storage: exportStorageState(),
       completedMetrics: exportCompletedMetrics(),
-      systems: exportSystemState(),
+      systems: exportSystemState({withHistory}),
     };
     fs.mkdirSync(path.dirname(filePath), {recursive: true});
     const temporaryPath = `${filePath}.tmp`;
@@ -94,7 +95,7 @@ export function startStatePersistence(intervalMs = 60000) {
   timer.unref?.();
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.once(signal, () => {
-      saveState(filePath);
+      saveState(filePath, {withHistory: true});
       process.exit(0);
     });
   }

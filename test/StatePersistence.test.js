@@ -51,6 +51,22 @@ describe('StatePersistence', () => {
     resetSystemState();
   });
 
+  test('a shutdown save keeps the raw positions, so a deploy doesn\'t wipe them', () => {
+    const history = {'sfb|9310': [{time: 1000, lat: 37.77, lon: -122.3, speed: 0}]};
+    importSystemState({positionHistory: history});
+    const filePath = stateFilePath(directory);
+    saveState(filePath);
+    resetSystemState();
+    loadState(filePath);
+    expect(exportSystemState({withHistory: true}).positionHistory).toEqual({});
+    importSystemState({positionHistory: history});
+    saveState(filePath, {withHistory: true});
+    resetSystemState();
+    loadState(filePath);
+    expect(exportSystemState({withHistory: true}).positionHistory).toEqual(history);
+    resetSystemState();
+  });
+
   test('restores the completed-departure metrics', () => {
     importCompletedMetrics({portLastDepartureDelayCache: {'test-port': {value: 300, eventTime: 1, sailingDayId: 'x'}}});
     const filePath = stateFilePath(directory);

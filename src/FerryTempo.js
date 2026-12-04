@@ -30,7 +30,8 @@ import routeFTData from '../data/RouteFTData.js';
 import {bestArrivalEta, estimateRemainingSeconds, routeLengthKm} from './ArrivalEstimate.js';
 import routePositionData from '../data/RoutePositionData.js';
 import Logger from './Logger.js';
-import {isWsfRoute} from '../data/systems/SystemRoutes.js';
+import {isWsfRoute, systemRoutes} from '../data/systems/SystemRoutes.js';
+import {minimumCrossingSeconds} from './systems/RouteGeometry.js';
 
 const logger = new Logger();
 const boatArrivalCache = {};
@@ -75,6 +76,8 @@ const AVERAGE_METRICS = {
 const MIN_CROSSING_AVERAGE_SAMPLES_FOR_ETA = 2;
 const MIN_PLAUSIBLE_CROSSING_FACTOR = 0.55;
 const MAX_PLAUSIBLE_CROSSING_FACTOR = 1.75;
+const systemMinimumCrossingSeconds = Object.fromEntries(Object.entries(systemRoutes)
+    .map(([routeId, route]) => [routeId, minimumCrossingSeconds(route.path)]).filter(([, seconds]) => seconds));
 // A departure this long before its ScheduledDeparture, or this long after it, isn't that sailing.
 const REPOSITION_EARLY_SECONDS = 30 * 60;
 const REPOSITION_LATE_SECONDS = 3 * 60 * 60;
@@ -244,7 +247,9 @@ function isPlausibleCrossingSeconds(routeAbbreviation, crossingSeconds) {
   if (!defaultCrossingSeconds || !Number.isFinite(crossingSeconds)) {
     return false;
   }
-  return crossingSeconds >= defaultCrossingSeconds * MIN_PLAUSIBLE_CROSSING_FACTOR &&
+  // The other systems' routes have paths: no faster than a ferry can cross them. WSF's keep the fraction.
+  const minimum = systemMinimumCrossingSeconds[routeAbbreviation] ?? defaultCrossingSeconds * MIN_PLAUSIBLE_CROSSING_FACTOR;
+  return crossingSeconds >= minimum &&
     crossingSeconds <= defaultCrossingSeconds * MAX_PLAUSIBLE_CROSSING_FACTOR;
 }
 

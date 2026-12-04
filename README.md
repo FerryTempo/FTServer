@@ -125,8 +125,11 @@ Systems and routes are in the app's order, grouped by state (`systemNames`, `sys
   trip names (before it leaves) takes that sailing and route, at Pier 50 too; its predicted arrival is the boat's
   `Eta`; a trip it cancels is cancelled for the day (`setFeedCancellations`), until listed running again. Port
   Orchard's temporary timetable has no trip IDs, so it gets none of this while that's in force.
-- **Leaving a dock:** a boat has left only once it's 0.8 km from its dock or doing 6 knots, timed from its
-  first report off the berth: a boat manoeuvring at the berth, or a jumping position, doesn't take a sailing.
+- **Leaving a dock:** a boat has left only once it's 0.8 km closer to the far terminal of one of its routes
+  from that dock, or 0.3 km closer at 6 knots (beyond 1.5 km, whichever way), timed from its first report off
+  the berth: a boat manoeuvring at the berth, moving between berths, or a jumping position doesn't take a sailing.
+- **Crossing times:** on these routes a logged crossing counts unless it's faster than the route's path at
+  40 knots (`minimumCrossingSeconds`); the timetable's crossing time is a schedule block, not a speed.
 - **Position history:** `/debug/positions/<system>/<boat name>` lists a boat's raw positions over the last 8
   hours, to replay a problem through `buildSystemData`.
 - **Sailing audit:** `src/systems/SailingAudit.js` judges each sailing 45 minutes after its time: did a shown boat

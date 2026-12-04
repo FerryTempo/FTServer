@@ -26,3 +26,24 @@ export function distanceToPathKm(point, pathPoints) {
   }
   return best;
 }
+
+// No ferry here crosses faster than this (the fastest seen: Spirit of Kingston, 33 knots on West Seattle).
+const TOP_FERRY_KNOTS = 40;
+
+/**
+ * The shortest crossing a route's path allows, at TOP_FERRY_KNOTS: a crossing logged faster is a mistake.
+ * The timetable's crossing time is a schedule block, not a boat's speed (West Seattle's 10 minutes are
+ * crossed in under 6 at 33 knots), so a fraction of it rejected real crossings.
+ * @param {Array<Array<number>>} path - The route's [lat, lon] path.
+ * @return {number|null} Seconds, or null without a path.
+ */
+export function minimumCrossingSeconds(path) {
+  if (!Array.isArray(path) || path.length < 2) {
+    return null;
+  }
+  let km = 0;
+  for (let index = 1; index < path.length; index++) {
+    km += distanceKm(path[index - 1], path[index]);
+  }
+  return Math.round(km / (TOP_FERRY_KNOTS * 1.852) * 3600);
+}

@@ -114,21 +114,21 @@ describe('Sailing audit', () => {
     resetSystemState();
     // Kitsap's Southworth boat under a feed ID no fleet boat matches, crossing mid-route; a bus and an AIS
     // report the fleet doesn't know are left out.
-    const [lat, lon] = systemRoutes['kff-so'].path[4];
+    const [lat, lon] = systemRoutes['kf-so'].path[4];
     for (let minute = 0; minute <= 90; minute++) {
       const now = seattle('06:00') + (minute * 60);
-      updatePositions('kff', [
+      updatePositions('kf', [
         {vehicleId: 'XNewBoat', lat, lon, speed: 30, heading: 60, time: now, source: 'feed'},
         {vehicleId: '3501', lat, lon, speed: 30, heading: 60, time: now, source: 'feed'},
-        {vehicleId: '7001', lat, lon, speed: 30, heading: 60, time: now, routeHint: 'kff-so', source: 'feed'},
+        {vehicleId: '7001', lat, lon, speed: 30, heading: 60, time: now, routeHint: 'kf-so', source: 'feed'},
         {vehicleId: 'Relnce', lat: 47.5619, lon: -122.6231, speed: 0, heading: 0, time: now, source: 'feed'},
       ]);
-      updatePositions('kff', [{mmsi: '123456789', lat, lon, speed: 30, heading: 60, time: now, source: 'ais'}]);
+      updatePositions('kf', [{mmsi: '123456789', lat, lon, speed: 30, heading: 60, time: now, source: 'ais'}]);
       buildSystemData(now);
     }
-    expect(getSystemDebug(seattle('07:30')).kff.unmatchedFeedBoats.map((position) => position.vehicleId).sort())
+    expect(getSystemDebug(seattle('07:30')).kf.unmatchedFeedBoats.map((position) => position.vehicleId).sort())
         .toEqual(['7001', 'XNewBoat']);
-    const result = judgeDay('kff', DAY, seattle('07:30'))['kff-so'];
+    const result = judgeDay('kf', DAY, seattle('07:30'))['kf-so'];
     expect(result.moves.find((move) => move.name === 'XNewBoat').reason).toBe('"XNewBoat" in the feed, not in the fleet');
     expect(result.missing.length).toBeGreaterThan(0);
     expect(result.missing.every(({reason}) => /^(XNewBoat|7001) moved on the route/.test(reason))).toBe(true);

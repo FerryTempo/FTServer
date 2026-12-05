@@ -7,8 +7,8 @@
  * Enetai, which run Southworth, aren't in that feed (2026-12-02: no Southworth sailing had a boat): their AIS is
  * (MMSIs from VesselFinder, 2026-12-02).
  */
-const FAST = ['kff-br', 'kff-ki', 'kff-so'];
-const FOOT = ['kff-po', 'kff-an'];
+const FAST = ['kf-br', 'kf-ki', 'kf-so'];
+const FOOT = ['kf-po', 'kf-an'];
 const GGF_FAST = ['ggf-la'];
 const GGF_SPAULDING = ['ggf-sa', 'ggf-ti', 'ggf-an'];
 const SFB = ['sfb-oak', 'sfb-ala', 'sfb-oa', 'sfb-so', 'sfb-sa', 'sfb-vj', 'sfb-mi', 'sfb-hb', 'sfb-ri', 'sfb-se'];
@@ -19,7 +19,7 @@ export const systemFleets = {
     {name: 'Sally Fox', vesselId: 9076, mmsi: 338790000, slot: 2},
     {name: 'Spirit of Kingston', vesselId: 9073, mmsi: 338754000, slot: 3},
   ],
-  kff: [
+  kf: [
     {name: 'Rich Passage 1', vesselId: 9201, slot: 1, routes: FAST},
     {name: 'Reliance', vesselId: 9202, slot: 2, feedId: 'Relnce', routes: FAST},
     {name: 'Lady Swift', vesselId: 9203, slot: 3, feedId: 'LdySwft', routes: FAST},

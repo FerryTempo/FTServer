@@ -84,11 +84,11 @@ export const systemFares = {
 
   'sif': {free: true, checked: CHECKED, source: {name: 'the owner (NYC DOT\'s site refuses automated reading)'}},
 
-  'kff-br': kitsapFast('400', '403'),
-  'kff-ki': kitsapFast('401', '404'),
-  'kff-so': kitsapFast('402', '405'),
-  'kff-po': kitsapFoot('500'),
-  'kff-an': kitsapFoot('501'),
+  'kf-br': kitsapFast('400', '403'),
+  'kf-ki': kitsapFast('401', '404'),
+  'kf-so': kitsapFast('402', '405'),
+  'kf-po': kitsapFoot('500'),
+  'kf-an': kitsapFoot('501'),
 
   'sfb-oak': bayFerry('OA', 5.1),
   'sfb-ala': bayFerry('OA', 5.1),

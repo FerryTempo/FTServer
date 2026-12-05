@@ -1469,7 +1469,7 @@ const fetchKitsapData = () => {
   kitsapFetchInFlight = true;
   fetchKitsapPositions()
       .then((positions) => {
-        updateSystemPositions('kff', positions);
+        updateSystemPositions('kf', positions);
         if (kitsapFeedFailing) logger.info('Kitsap feed is back.');
         kitsapFeedFailing = false;
       })
@@ -1488,7 +1488,7 @@ let kitsapTripsFailing = false;
 const fetchKitsapTrips = () => {
   fetchKitsapTripUpdates()
       .then((updates) => {
-        updateTripUpdates('kff', updates, getCurrentEpochSeconds());
+        updateTripUpdates('kf', updates, getCurrentEpochSeconds());
         if (kitsapTripsFailing) logger.info('Kitsap trip updates are back.');
         kitsapTripsFailing = false;
       })
@@ -1501,7 +1501,7 @@ fetchKitsapTrips();
 setInterval(fetchKitsapTrips, 30000);
 const fetchKitsapAlerts = () => {
   fetchAlerts(KITSAP_ALERTS_URL)
-      .then((alerts) => updateFeedAlerts('kff', activeAlertsByRoute(alerts, systemFeeds.kff.routes, getCurrentEpochSeconds())))
+      .then((alerts) => updateFeedAlerts('kf', activeAlertsByRoute(alerts, systemFeeds.kf.routes, getCurrentEpochSeconds())))
       .catch((error) => logger.error(`Kitsap alerts are returning: ${error}`));
 };
 fetchKitsapAlerts();

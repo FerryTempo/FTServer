@@ -2,9 +2,9 @@ import {boatsAreMissing, fareItems, getAttentionItems, taskItems, timetableItems
 import {gtfsInstant, supersede} from '../src/systems/SystemTimetable.js';
 import {resetSystemState, systemTimetables, updatePositions} from '../src/systems/SystemVessels.js';
 
-const KITSAP_ROUTES = ['kff-br', 'kff-ki', 'kff-so', 'kff-po', 'kff-an'];
+const KITSAP_ROUTES = ['kf-br', 'kf-ki', 'kf-so', 'kf-po', 'kf-an'];
 const timetable = (start, end, routes = KITSAP_ROUTES) => ({
-  system: 'kff', timeZone: 'America/Los_Angeles', feedVersion: start, validFrom: start, validThru: end,
+  system: 'kf', timeZone: 'America/Los_Angeles', feedVersion: start, validFrom: start, validThru: end,
   services: {daily: {days: [1, 1, 1, 1, 1, 1, 1], start, end, add: [], remove: []}},
   trips: routes.map((route) => [route, 'daily', null, 'A', 36000, 'B', 36600, null]),
 });
@@ -14,57 +14,57 @@ describe('Attention items', () => {
   const current = timetable('2026-09-13', '2026-12-05');
 
   test('a timetable ending soon is listed until one follows without a gap', () => {
-    expect(timetableItems('kff', current, '2026-11-20')).toEqual([]);
-    expect(timetableItems('kff', current, '2026-11-30')).toEqual([{
-      key: 'timetable:kff:2026-12-05',
-      text: 'Kitsap Fast Ferries: timetable ends December 5, 2026; no newer one is loaded',
+    expect(timetableItems('kf', current, '2026-11-20')).toEqual([]);
+    expect(timetableItems('kf', current, '2026-11-30')).toEqual([{
+      key: 'timetable:kf:2026-12-05',
+      text: 'Kitsap Ferries: timetable ends December 5, 2026; no newer one is loaded',
       soon: false,
       overdue: false,
     }]);
-    expect(timetableItems('kff', current, '2026-12-02')[0].soon).toBe(true);
+    expect(timetableItems('kf', current, '2026-12-02')[0].soon).toBe(true);
     const followed = supersede(current, timetable('2026-12-06', '2027-03-13'), '2026-11-30');
-    expect(timetableItems('kff', followed, '2026-11-30')).toEqual([]);
+    expect(timetableItems('kf', followed, '2026-11-30')).toEqual([]);
     const gap = supersede(current, timetable('2026-12-10', '2027-03-13'), '2026-11-30');
-    expect(timetableItems('kff', gap, '2026-11-30')[0].text).toContain('the next one starts December 10, 2026');
-    expect(timetableItems('kff', gap, '2026-12-07')[0]).toEqual({key: 'timetable:kff:ended',
-      text: 'Kitsap Fast Ferries: no timetable for today; the next one starts December 10, 2026'});
-    expect(timetableItems('kff', current, '2026-12-06')[0].text).toContain('no newer one is loaded');
+    expect(timetableItems('kf', gap, '2026-11-30')[0].text).toContain('the next one starts December 10, 2026');
+    expect(timetableItems('kf', gap, '2026-12-07')[0]).toEqual({key: 'timetable:kf:ended',
+      text: 'Kitsap Ferries: no timetable for today; the next one starts December 10, 2026'});
+    expect(timetableItems('kf', current, '2026-12-06')[0].text).toContain('no newer one is loaded');
   });
 
   test('missing routes, rejected updates and repeated failures are listed', () => {
     const without = supersede(current, timetable('2026-12-06', '2027-03-13', KITSAP_ROUTES.slice(0, 4)), '2026-11-30');
-    const [item] = timetableItems('kff', without, '2026-11-30');
-    expect(item.key).toBe('routes:kff:kff-an');
+    const [item] = timetableItems('kf', without, '2026-11-30');
+    expect(item.key).toBe('routes:kf:kf-an');
     expect(item.text).toMatch(/from December 6, 2026$/);
-    expect(timetableItems('kff', without, '2026-12-07')[0].text).toMatch(/in its timetable$/);
+    expect(timetableItems('kf', without, '2026-12-07')[0].text).toMatch(/in its timetable$/);
 
-    const keys = (problem) => timetableItems('kff', current, '2026-10-01', problem).map(({key}) => key);
-    expect(keys({refused: 'no trips'})).toEqual(['refused:kff']);
+    const keys = (problem) => timetableItems('kf', current, '2026-10-01', problem).map(({key}) => key);
+    expect(keys({refused: 'no trips'})).toEqual(['refused:kf']);
     expect(keys({failures: 1})).toEqual([]);
-    expect(keys({failures: 2})).toEqual(['failed:kff']);
+    expect(keys({failures: 2})).toEqual(['failed:kf']);
   });
 
   test('fares that change in the feed are hidden and listed, and old ones are due a check', async () => {
     const {faresFor} = await import('../src/systems/SystemFares.js');
     const feed = (westbound) => ({...current, fares: {'400': [2], '403': [westbound]}});
-    expect(fareItems('kff', feed(13), '2026-12-01')).toEqual([]);
-    expect(faresFor('kff-br', feed(13)).Groups.map((group) => group.Title)).toEqual(['To Seattle', 'From Seattle']);
+    expect(fareItems('kf', feed(13), '2026-12-01')).toEqual([]);
+    expect(faresFor('kf-br', feed(13)).Groups.map((group) => group.Title)).toEqual(['To Seattle', 'From Seattle']);
 
-    expect(fareItems('kff', feed(14), '2026-12-01')).toEqual([{
-      key: 'fares:kff:kff-br',
-      text: 'Kitsap Fast Ferries: its feed\'s fares differ from those listed for Bremerton / Seattle',
+    expect(fareItems('kf', feed(14), '2026-12-01')).toEqual([{
+      key: 'fares:kf:kf-br',
+      text: 'Kitsap Ferries: its feed\'s fares differ from those listed for Bremerton / Seattle',
     }]);
-    expect(faresFor('kff-br', feed(14))).toBeNull();
-    expect(faresFor('kff-ki', feed(14))).not.toBeNull();
+    expect(faresFor('kf-br', feed(14))).toBeNull();
+    expect(faresFor('kf-ki', feed(14))).not.toBeNull();
     // A free ferry that starts charging is listed too.
     expect(fareItems('sfb', {...current, fares: {OAS: [2]}}, '2026-12-01').map((item) => item.key)).toEqual(['fares:sfb:sfb-sh']);
     // A feed without fares can't be checked.
-    expect(fareItems('kff', current, '2026-12-01')).toEqual([]);
+    expect(fareItems('kf', current, '2026-12-01')).toEqual([]);
 
-    const fares = {'kff-br': {checked: '2026-12-01'}, 'kff-ki': {checked: '2027-01-01'}};
-    expect(fareItems('kff', current, '2027-05-31', fares)).toEqual([]);
-    expect(fareItems('kff', current, '2027-06-01', fares)[0].text)
-        .toBe('Kitsap Fast Ferries: check its fares again (last checked December 1, 2026)');
+    const fares = {'kf-br': {checked: '2026-12-01'}, 'kf-ki': {checked: '2027-01-01'}};
+    expect(fareItems('kf', current, '2027-05-31', fares)).toEqual([]);
+    expect(fareItems('kf', current, '2027-06-01', fares)[0].text)
+        .toBe('Kitsap Ferries: check its fares again (last checked December 1, 2026)');
   });
 
   test('boats are missing only after an hour of sailings without a report', () => {

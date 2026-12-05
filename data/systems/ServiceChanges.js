@@ -16,7 +16,7 @@ const footFerry = {name: 'Kitsap Transit', url: 'https://www.kitsaptransit.com/s
 export const serviceChanges = [
   {
     id: 'annapolis-out-of-service',
-    routes: ['kff-an'],
+    routes: ['kf-an'],
     from: '2026-11-02',
     until: null,
     cancelled: true,
@@ -29,7 +29,7 @@ export const serviceChanges = [
   },
   {
     id: 'port-orchard-temporary-weekdays',
-    routes: ['kff-po'],
+    routes: ['kf-po'],
     from: '2026-11-02',
     until: null,
     feedVersion: 'S1000068',

@@ -89,8 +89,8 @@ export const systemRoutes = {
       [47.601131, -122.338928], [47.601166, -122.33886],
     ],
   },
-  'kff-br': {
-    system: 'kff',
+  'kf-br': {
+    system: 'kf',
     timeZone: 'America/Los_Angeles',
     routeName: 'Bremerton / Seattle',
     defaultCrossingSeconds: 1800,
@@ -104,8 +104,8 @@ export const systemRoutes = {
       [47.60182, -122.389299], [47.602531, -122.35105], [47.601183, -122.338923],
     ],
   },
-  'kff-ki': {
-    system: 'kff',
+  'kf-ki': {
+    system: 'kf',
     timeZone: 'America/Los_Angeles',
     routeName: 'Kingston / Seattle',
     defaultCrossingSeconds: 2340,
@@ -119,8 +119,8 @@ export const systemRoutes = {
       [47.617168, -122.396081], [47.605198, -122.360376], [47.602306, -122.341782], [47.601183, -122.338923],
     ],
   },
-  'kff-so': {
-    system: 'kff',
+  'kf-so': {
+    system: 'kf',
     timeZone: 'America/Los_Angeles',
     routeName: 'Southworth / Seattle',
     defaultCrossingSeconds: 1560,
@@ -132,8 +132,8 @@ export const systemRoutes = {
       [47.601183, -122.338923],
     ],
   },
-  'kff-po': {
-    system: 'kff',
+  'kf-po': {
+    system: 'kf',
     timeZone: 'America/Los_Angeles',
     routeName: 'Bremerton / Port Orchard',
     defaultCrossingSeconds: 720,
@@ -141,8 +141,8 @@ export const systemRoutes = {
     terminals: ['BFF', 'POR'],
     path: [[47.562118, -122.623921], [47.554482, -122.624349], [47.542937, -122.635648]],
   },
-  'kff-an': {
-    system: 'kff',
+  'kf-an': {
+    system: 'kf',
     timeZone: 'America/Los_Angeles',
     routeName: 'Bremerton / Annapolis',
     defaultCrossingSeconds: 300,
@@ -427,14 +427,14 @@ export function routeTimeZone(routeId) {
 export const systemNames = {
   wsf: 'WSF',
   kcwt: 'King County Water Taxi',
-  kff: 'Kitsap Fast Ferries',
+  kf: 'Kitsap Ferries',
   sfb: 'San Francisco Bay Ferry',
   ggf: 'Golden Gate Ferry',
   sif: 'Staten Island Ferry',
 };
 
 /** Each system's state, as in the app. */
-export const systemStates = {wsf: 'WA', kcwt: 'WA', kff: 'WA', sfb: 'CA', ggf: 'CA', sif: 'NY'};
+export const systemStates = {wsf: 'WA', kcwt: 'WA', kf: 'WA', sfb: 'CA', ggf: 'CA', sif: 'NY'};
 
 /**
  * The system a route belongs to.

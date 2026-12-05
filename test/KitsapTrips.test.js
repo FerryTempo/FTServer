@@ -43,16 +43,16 @@ describe('Kitsap trip updates', () => {
 
   test('the boat a trip names takes that sailing at the dock, not the one that docked first', () => {
     // Solano docked first, so it would take the 10:45; the feed names Lady Swift for it.
-    updatePositions('kff', [{vehicleId: 'Solano', ...p50, time: kitsap('10:10'), speed: 0, heading: 0, source: 'feed'}]);
+    updatePositions('kf', [{vehicleId: 'Solano', ...p50, time: kitsap('10:10'), speed: 0, heading: 0, source: 'feed'}]);
     buildSystemData(kitsap('10:10'));
-    updatePositions('kff', [{vehicleId: 'Solano', ...p50, time: kitsap('10:30'), speed: 0, heading: 0, source: 'feed'},
+    updatePositions('kf', [{vehicleId: 'Solano', ...p50, time: kitsap('10:30'), speed: 0, heading: 0, source: 'feed'},
       {vehicleId: 'LdySwft', ...p50, time: kitsap('10:30'), speed: 0, heading: 0, source: 'feed'}]);
-    updatePositions('kff', [{vehicleId: 'Solano', ...p50, time: kitsap('09:00'), speed: 20, heading: 0, source: 'feed'}]);
-    updateTripUpdates('kff', {trips: [{tripId: KINGSTON_1045, vehicleId: 'LdySwft', departure: kitsap('10:45'), arrivals: {}}],
+    updatePositions('kf', [{vehicleId: 'Solano', ...p50, time: kitsap('09:00'), speed: 20, heading: 0, source: 'feed'}]);
+    updateTripUpdates('kf', {trips: [{tripId: KINGSTON_1045, vehicleId: 'LdySwft', departure: kitsap('10:45'), arrivals: {}}],
       cancelled: []}, kitsap('10:30'));
     const data = buildSystemData(kitsap('10:30'));
     const lady = record(data, 'Lady Swift');
-    expect(lady.OpRouteAbbrev).toEqual(['kff-ki']);
+    expect(lady.OpRouteAbbrev).toEqual(['kf-ki']);
     expect(clock(getEpochSecondsFromWSDOT(lady.ScheduledDeparture))).toBe('10:45');
     expect(record(data, 'Solano')?.ScheduledDeparture && clock(getEpochSecondsFromWSDOT(record(data, 'Solano').ScheduledDeparture)))
         .not.toBe('10:45');
@@ -60,13 +60,13 @@ describe('Kitsap trip updates', () => {
 
   test('a boat underway carries the operator\'s predicted arrival as its ETA', () => {
     const kingston = {lat: systemTerminals.KFF.lat, lon: systemTerminals.KFF.lon};
-    updatePositions('kff', [{vehicleId: 'LdySwft', ...p50, time: kitsap('10:40'), speed: 0, heading: 0, tripId: KINGSTON_1045,
+    updatePositions('kf', [{vehicleId: 'LdySwft', ...p50, time: kitsap('10:40'), speed: 0, heading: 0, tripId: KINGSTON_1045,
       source: 'feed'}]);
     buildSystemData(kitsap('10:40'));
     const midway = {lat: (p50.lat + kingston.lat) / 2, lon: (p50.lon + kingston.lon) / 2};
-    updatePositions('kff', [{vehicleId: 'LdySwft', ...midway, time: kitsap('10:55'), speed: 30, heading: 330,
+    updatePositions('kf', [{vehicleId: 'LdySwft', ...midway, time: kitsap('10:55'), speed: 30, heading: 330,
       tripId: KINGSTON_1045, source: 'feed'}]);
-    updateTripUpdates('kff', {trips: [{tripId: KINGSTON_1045, vehicleId: 'LdySwft', departure: null,
+    updateTripUpdates('kf', {trips: [{tripId: KINGSTON_1045, vehicleId: 'LdySwft', departure: null,
       arrivals: {KFF: kitsap('11:17')}}], cancelled: []}, kitsap('10:55'));
     const lady = record(buildSystemData(kitsap('10:55')), 'Lady Swift');
     expect(lady.AtDock).toBe(false);
@@ -76,17 +76,17 @@ describe('Kitsap trip updates', () => {
   });
 
   test('a trip the operator cancels is cancelled for the day, until the feed lists it running again', () => {
-    const running = () => sailingsOnDay(systemTimetables.kff, 'kff-ki', DAY).some((sailing) => sailing.tripId === KINGSTON_1045);
-    const off = () => cancelledOnDay(systemTimetables.kff, 'kff-ki', DAY).some((sailing) => sailing.tripId === KINGSTON_1045);
+    const running = () => sailingsOnDay(systemTimetables.kf, 'kf-ki', DAY).some((sailing) => sailing.tripId === KINGSTON_1045);
+    const off = () => cancelledOnDay(systemTimetables.kf, 'kf-ki', DAY).some((sailing) => sailing.tripId === KINGSTON_1045);
     expect(running()).toBe(true);
-    updateTripUpdates('kff', {trips: [], cancelled: [KINGSTON_1045]}, kitsap('10:00'));
+    updateTripUpdates('kf', {trips: [], cancelled: [KINGSTON_1045]}, kitsap('10:00'));
     expect(running()).toBe(false);
     expect(off()).toBe(true);
     // Dropped from the feed once past: still cancelled.
-    updateTripUpdates('kff', {trips: [], cancelled: []}, kitsap('11:30'));
+    updateTripUpdates('kf', {trips: [], cancelled: []}, kitsap('11:30'));
     expect(off()).toBe(true);
     // Listed running again: restored.
-    updateTripUpdates('kff', {trips: [{tripId: KINGSTON_1045, vehicleId: null, departure: kitsap('10:45'), arrivals: {}}],
+    updateTripUpdates('kf', {trips: [{tripId: KINGSTON_1045, vehicleId: null, departure: kitsap('10:45'), arrivals: {}}],
       cancelled: []}, kitsap('10:05'));
     expect(running()).toBe(true);
   });

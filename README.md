@@ -102,7 +102,7 @@ and triangle leg dictionaries. This repository does not own client decoders.
 
 ## Other ferry systems
 
-King County Water Taxi (`kcwt-…`), Staten Island Ferry (`sif`), Kitsap Fast Ferries (`kff-…`, with its foot
+King County Water Taxi (`kcwt-…`), Staten Island Ferry (`sif`), Kitsap Ferries (`kf-…`, with its foot
 ferries), San Francisco Bay Ferry (`sfb-…`) and Golden Gate Ferry (`ggf-…`) come from `src/systems`, not WSDOT,
 and are served like WSF's. Their routes are in `data/systems/SystemRoutes.js`, their boats in `SystemFleets.js`.
 Systems and routes are in the app's order, grouped by state (`systemNames`, `systemStates`), everywhere.

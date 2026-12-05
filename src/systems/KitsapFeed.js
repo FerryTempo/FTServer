@@ -27,7 +27,7 @@ export function kitsapPositions(vehicles) {
         speed: (vehicle.speedMps || 0) * METRES_PER_SECOND_IN_KNOTS,
         heading: vehicle.bearing || 0,
         time: vehicle.time,
-        routeHint: systemFeeds.kff.routes[vehicle.routeId] || null,
+        routeHint: systemFeeds.kf.routes[vehicle.routeId] || null,
         tripId: vehicle.tripId || null,
         source: 'feed',
         reportsTrips: true,
@@ -42,7 +42,7 @@ export function kitsapPositions(vehicles) {
  *     {terminal: time}}.
  */
 export function kitsapTripUpdates(updates) {
-  const {routes, stops} = systemFeeds.kff;
+  const {routes, stops} = systemFeeds.kf;
   const ferries = updates.filter((update) => update.tripId && routes[update.routeId]);
   return {
     trips: ferries.filter((update) => !update.cancelled).map((update) => {

@@ -1213,9 +1213,9 @@ describe('FerryTempo departure binding', () => {
   test('keeps another system\'s sailing as its record gives it, not the one seen at the dock', () => {
     // Lady Swift, 2026-11-30: claimed 07:25 at Bremerton while it waited, left on the 06:45; the log had
     // the departure against 07:25 (38 minutes early) instead.
-    const points = routePositionData['kff-br'];
+    const points = routePositionData['kf-br'];
     const kitsap = {
-      VesselID: 9203, VesselName: 'Lady Swift', Mmsi: null, VesselPositionNum: 3, OpRouteAbbrev: ['kff-br'],
+      VesselID: 9203, VesselName: 'Lady Swift', Mmsi: null, VesselPositionNum: 3, OpRouteAbbrev: ['kf-br'],
       DepartingTerminalID: 9201, DepartingTerminalName: 'Bremerton Fast Ferry', DepartingTerminalAbbrev: 'BFF',
       ArrivingTerminalName: 'Seattle Pier 50', ArrivingTerminalAbbrev: 'P50',
     };
@@ -1227,8 +1227,8 @@ describe('FerryTempo departure binding', () => {
       ...kitsap, Latitude: points[4][0], Longitude: points[4][1], AtDock: false, Speed: 30,
       LeftDock: wsdotDate(base + 30060), ScheduledDeparture: wsdotDate(base + 30000), TimeStamp: wsdotDate(base + 30200),
     })]);
-    expect(left['kff-br'].boatData.boat3).toMatchObject({ScheduledDeparture: base + 30000, DepartureDelay: 60});
-    const log = left['kff-br'].portData.portWN.PortSailingLog;
+    expect(left['kf-br'].boatData.boat3).toMatchObject({ScheduledDeparture: base + 30000, DepartureDelay: 60});
+    const log = left['kf-br'].portData.portWN.PortSailingLog;
     expect(log.find((entry) => entry[0] === base + 30000)?.[1]).toBe(60);
     expect(log.find((entry) => entry[0] === base + 32400)?.[1] ?? null).toBeNull();
   });

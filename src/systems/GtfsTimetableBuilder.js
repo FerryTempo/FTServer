@@ -19,15 +19,15 @@ export const systemFeeds = {
     routes: {'100336': 'kcwt-ws', '100337': 'kcwt-vi'},
     stops: {'1907': 'P50', '1889': 'P50', '99997': 'SCR', '99908': 'VSH'},
   },
-  kff: {
+  kf: {
     timeZone: 'America/Los_Angeles',
     // Kitsap Transit's feed, as Sound Transit's OneBusAway mirrors it (Kitsap posts it on Transitland, whose
     // downloads need an account). Fast ferries 400-405 (one route per direction); foot ferries 500, 501.
     url: 'https://gtfs.sound.obaweb.org/prod/20_gtfs.zip',
     source: 'https://gtfs.sound.obaweb.org/prod/20_gtfs.zip (Kitsap Transit GTFS)',
     routes: {
-      '400': 'kff-br', '403': 'kff-br', '401': 'kff-ki', '404': 'kff-ki', '402': 'kff-so', '405': 'kff-so',
-      '500': 'kff-po', '501': 'kff-an',
+      '400': 'kf-br', '403': 'kf-br', '401': 'kf-ki', '404': 'kf-ki', '402': 'kf-so', '405': 'kf-so',
+      '500': 'kf-po', '501': 'kf-an',
     },
     // The foot ferries' Bremerton dock (82) is beside the fast ferry dock (230): one terminal here.
     stops: {'230': 'BFF', '82': 'BFF', '246': 'KFF', '969': 'SFF', '261': 'P50', '83': 'POR', '84': 'ANN'},

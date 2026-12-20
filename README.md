@@ -25,6 +25,20 @@ across deploys and restarts, attach a persistent disk and set:
   `/var/data/notifications.sqlite`. Otherwise they're stored in the app directory, which a deploy
   replaces.
 
+## Debug pages, health check and compression
+
+- `DEBUG_PASSWORD`: the password for everything under `/debug` and for `/export` (HTTP basic auth,
+  any user name). They show client IP addresses and raw feeds. On Render (where `RENDER` is set) they
+  answer 503 until it is set; locally they stay open. Use a long random value.
+- `/debug` lists the last 120 snapshots (10 minutes). Each one opens on its own as JSON, and they are
+  kept gzipped in memory (`src/DebugSnapshots.js`). Never render many snapshots in one response: a page
+  of all 120 restarted the server on 19 December 2026.
+- `/healthz` is a cheap liveness check for Render's health check path. It answers 200 while the server
+  runs, even when WSDOT is down, and reports `dataAgeSeconds`.
+- Responses are gzipped for clients that ask, except device requests (`cid`, `view=device`, update
+  checks, Gen 1), which FerryClocks can't inflate.
+- `/robots.txt` disallows everything.
+
 ## Device dashboard
 
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's

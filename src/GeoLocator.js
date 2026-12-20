@@ -116,7 +116,8 @@ export default class GeoLocator {
   async download(url) {
     const temporaryPath = `${this.filePath}.tmp`;
     try {
-      const response = await fetch(url);
+      // A stalled download must not hang the monthly refresh forever.
+      const response = await fetch(url, { signal: AbortSignal.timeout(5 * 60 * 1000) });
       if (!response.ok) {
         logger.info(`IP location database ${url} not available (${response.status}).`);
         return null;

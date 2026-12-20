@@ -61,6 +61,7 @@ import FcmClient from './notifications/FcmClient.js';
 import PushClients from './notifications/PushClients.js';
 import { getAttentionItems } from './attention/AttentionItems.js';
 import { createNotificationRouter } from './notifications/NotificationRoutes.js';
+import { getNotificationLimits } from './notifications/NotificationLimits.js';
 import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
 import GeoLocator from './GeoLocator.js';
@@ -602,7 +603,27 @@ app.get('/robots.txt', robotsTxt);
 app.get('/healthz', healthHandler(() => latestSnapshot?.saveDate ?? null));
 // Everything under /debug, and /export, needs DEBUG_PASSWORD on Render (src/HttpHardening.js).
 app.use(['/debug', '/export'], requireDebugAuth());
-app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore, () => latestSnapshot?.ferryTempoData));
+const notificationLimits = getNotificationLimits(process.env);
+app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore,
+    () => latestSnapshot?.ferryTempoData, notificationLimits, logger));
+
+// Hourly: drop notification rows that can no longer do anything (expired one-time pings, cancelled
+// subscriptions, old sent-ping records, long-over Live Activities), so the database stays bounded.
+const pruneNotifications = () => {
+  try {
+    const now = getCurrentEpochSeconds();
+    const pruned = notificationStore.prune(notificationLimits, now);
+    pruned.staleLiveActivities = liveActivityStore.endStale(now - notificationLimits.onceSubscriptionGraceSeconds);
+    pruned.endedLiveActivities = liveActivityStore.pruneEnded(now - notificationLimits.endedLiveActivityRetentionSeconds);
+    if (Object.values(pruned).some((count) => count > 0)) {
+      logger.info(`Pruned notification rows: ${JSON.stringify(pruned)}`);
+    }
+  } catch (error) {
+    logger.error(`Notification pruning failed: ${error.message}`);
+  }
+};
+pruneNotifications();
+setInterval(pruneNotifications, 60 * 60 * 1000).unref();
 
 app.get('/', (request, response) => {
   const sanitizedVersion = validator.escape(appVersion);  // Escapes HTML special characters

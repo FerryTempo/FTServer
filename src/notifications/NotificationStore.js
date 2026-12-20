@@ -153,6 +153,73 @@ class NotificationStore {
     return this.getSubscription(result.lastInsertRowid);
   }
 
+  /**
+   * createSubscription, unless the device already has `max` active ones (a repeat of an existing
+   * one replaces it, so it never counts against the cap).
+   * @return {object|null} The new subscription, or null when the device is at the cap.
+   */
+  createSubscriptionWithinLimit(subscription, max) {
+    return this.db.transaction(() => {
+      const replaces = this.db.prepare(`
+        SELECT 1 FROM NotificationSubscriptions
+        WHERE active = 1 AND deviceId = @deviceId AND routeId = @routeId AND direction = @direction
+          AND recurrence = @recurrence
+          AND (
+            (recurrence = 'once' AND scheduledDeparture = @scheduledDeparture)
+            OR (recurrence = 'daily' AND scheduledDepartureTimeKey = @scheduledDepartureTimeKey)
+          )
+        LIMIT 1
+      `).get(subscription);
+      if (!replaces && this.countActiveSubscriptionsForDevice(subscription.deviceId) >= max) {
+        return null;
+      }
+      return this.createSubscription(subscription);
+    })();
+  }
+
+  countActiveSubscriptionsForDevice(deviceId) {
+    return this.db.prepare(`
+      SELECT COUNT(*) AS count FROM NotificationSubscriptions WHERE deviceId = ? AND active = 1
+    `).get(deviceId).count;
+  }
+
+  countActiveSubscriptions() {
+    return this.db.prepare('SELECT COUNT(*) AS count FROM NotificationSubscriptions WHERE active = 1').get().count;
+  }
+
+  hasPushToken(deviceId) {
+    return this.db.prepare('SELECT 1 FROM PushTokens WHERE deviceId = ?').get(deviceId) != null;
+  }
+
+  countPushTokens() {
+    return this.db.prepare('SELECT COUNT(*) AS count FROM PushTokens').get().count;
+  }
+
+  /**
+   * Remove rows that can no longer do anything, so the database stops growing with use.
+   * @param {object} limits - Retention settings (NotificationLimits.js).
+   * @param {number} now - Epoch seconds.
+   * @return {object} How many rows each step changed.
+   */
+  prune(limits, now = Math.floor(Date.now() / 1000)) {
+    return this.db.transaction(() => ({
+      // A one-time ping for a sailing that left over a grace period ago can't fire any more.
+      expiredOnce: this.db.prepare(`
+        UPDATE NotificationSubscriptions SET active = 0, updatedAt = ?
+        WHERE active = 1 AND recurrence = 'once' AND scheduledDeparture < ?
+      `).run(now, now - limits.onceSubscriptionGraceSeconds).changes,
+      inactive: this.db.prepare(`
+        DELETE FROM NotificationSubscriptions WHERE active = 0 AND updatedAt < ?
+      `).run(now - limits.inactiveRetentionSeconds).changes,
+      fired: this.db.prepare(`
+        DELETE FROM FiredNotifications WHERE firedAt < ?
+      `).run(now - limits.firedRetentionSeconds).changes,
+      disabledTokens: this.db.prepare(`
+        DELETE FROM PushTokens WHERE disabled = 1 AND updatedAt < ?
+      `).run(now - limits.disabledTokenRetentionSeconds).changes,
+    }))();
+  }
+
   getSubscription(subscriptionId) {
     return this.db.prepare(`
       SELECT *

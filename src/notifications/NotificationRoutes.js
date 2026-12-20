@@ -8,6 +8,7 @@ import {
   notificationTriggerTypes,
 } from './NotificationTypes.js';
 import { getScheduledDepartureTimeKey } from './NotificationEvaluator.js';
+import { DEFAULT_NOTIFICATION_LIMITS, overlongField } from './NotificationLimits.js';
 
 function cleanString(value) {
   return validator.escape(`${value ?? ''}`.trim());
@@ -66,8 +67,38 @@ function validateSubscription(body) {
   };
 }
 
-export function createNotificationRouter(store, liveActivityStore, getFerryTempoData = () => null) {
+/**
+ * @param {object} store - NotificationStore.
+ * @param {object} liveActivityStore - LiveActivityStore.
+ * @param {Function} getFerryTempoData - Returns the latest route data.
+ * @param {object} limits - Caps (NotificationLimits.js).
+ * @param {object} logger - Logger, for caps being reached.
+ * @return {object} Express router.
+ */
+export function createNotificationRouter(store, liveActivityStore, getFerryTempoData = () => null,
+    limits = DEFAULT_NOTIFICATION_LIMITS, logger = null) {
   const router = express.Router();
+
+  // Over-long fields are refused rather than stored (the body limit alone allows 100 KB a field).
+  router.use((req, res, next) => {
+    const field = overlongField(req.body) || overlongField(req.query);
+    if (field) {
+      res.status(400).json({ error: `${field} is too long.` });
+      return;
+    }
+    next();
+  });
+
+  // A whole-server cap reached means abuse, not use: refuse, and say so in the log (at most hourly).
+  let lastCapWarning = 0;
+  const refuseAtCapacity = (res, what) => {
+    const now = Date.now();
+    if (logger && now - lastCapWarning > 60 * 60 * 1000) {
+      lastCapWarning = now;
+      logger.warn(`Notification API at capacity: ${what}. Refusing new ones.`);
+    }
+    res.status(503).json({ error: 'Notifications are at capacity. Try again later.' });
+  };
 
   router.post('/register-token', (req, res) => {
     const deviceId = cleanString(req.body.deviceId);
@@ -85,6 +116,11 @@ export function createNotificationRouter(store, liveActivityStore, getFerryTempo
     }
     if (!['sandbox', 'production'].includes(environment)) {
       res.status(400).json({ error: 'environment must be sandbox or production.' });
+      return;
+    }
+
+    if (!store.hasPushToken(deviceId) && store.countPushTokens() >= limits.maxDevices) {
+      refuseAtCapacity(res, `${limits.maxDevices} devices`);
       return;
     }
 
@@ -120,7 +156,18 @@ export function createNotificationRouter(store, liveActivityStore, getFerryTempo
     if (subscription.recurrence === notificationRecurrences.once) {
       liveActivityStore?.endForSailing(subscription.deviceId, subscription.routeId, subscription.scheduledDeparture);
     }
-    res.status(201).json(store.createSubscription(subscription));
+    if (store.countActiveSubscriptions() >= limits.maxActiveSubscriptions) {
+      refuseAtCapacity(res, `${limits.maxActiveSubscriptions} active subscriptions`);
+      return;
+    }
+    const created = store.createSubscriptionWithinLimit(subscription, limits.maxActiveSubscriptionsPerDevice);
+    if (!created) {
+      res.status(429).json({
+        error: `A device can have at most ${limits.maxActiveSubscriptionsPerDevice} notifications. Remove some first.`,
+      });
+      return;
+    }
+    res.status(201).json(created);
   });
 
   router.get('/subscriptions/:deviceId', (req, res) => {
@@ -151,6 +198,10 @@ export function createNotificationRouter(store, liveActivityStore, getFerryTempo
       return;
     }
 
+    if (!liveActivityStore.hasStartToken(deviceId) && liveActivityStore.countStartTokens() >= limits.maxDevices) {
+      refuseAtCapacity(res, `${limits.maxDevices} Live Activity devices`);
+      return;
+    }
     liveActivityStore.upsertStartToken({ deviceId, token, environment });
     res.status(204).end();
   });
@@ -172,6 +223,11 @@ export function createNotificationRouter(store, liveActivityStore, getFerryTempo
     // Only a sailing still to come or crossing can be tracked live.
     if (sailingIsOver(getFerryTempoData(), routeId, direction, scheduledDeparture)) {
       res.status(409).json({ error: 'That sailing is over.' });
+      return;
+    }
+
+    if (liveActivityStore.countOpen() >= limits.maxOpenLiveActivities) {
+      refuseAtCapacity(res, `${limits.maxOpenLiveActivities} open Live Activities`);
       return;
     }
 

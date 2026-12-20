@@ -39,6 +39,24 @@ across deploys and restarts, attach a persistent disk and set:
   checks, Gen 1), which FerryClocks can't inflate.
 - `/robots.txt` disallows everything.
 
+## Notification API limits
+
+`/api/v1/notifications` has no auth: the app identifies itself by a `deviceId` it makes up. So that a
+script can't fill the database, the server (`src/notifications/NotificationLimits.js`):
+
+- refuses fields longer than a sane length (400)
+- allows at most `NOTIFICATION_MAX_SUBSCRIPTIONS_PER_DEVICE` (100) active pings per device (429). A
+  repeat of the same sailing replaces the earlier ping and doesn't count
+- refuses new devices, subscriptions or Live Activities past whole-server caps (`NOTIFICATION_MAX_DEVICES`
+  50,000, `NOTIFICATION_MAX_ACTIVE_SUBSCRIPTIONS` 200,000, `NOTIFICATION_MAX_OPEN_LIVE_ACTIVITIES` 20,000)
+  with a 503, and logs a warning at most hourly
+- prunes hourly: one-time pings a day after their sailing, cancelled pings after 30 days, sent-ping
+  records after 14 days, Live Activities a day after their sailing (deleted a week after ending), and
+  rejected push tokens after 90 days
+
+Rate limiting belongs at Cloudflare (a rule on `/api/v1/notifications`, `/debug` and `/export`), not here:
+clocks behind one NAT share an IP, so never rate limit `/api/v1/route`.
+
 ## Device dashboard
 
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's

@@ -12,6 +12,9 @@ import Logger from './Logger.js';
 import { isSolstice, isEquinox } from './Utils.js';
 import aqiBreakpoints from '../data/AQIBreakpoints.js';
 
+// A hung request must not stay open: the fetch repeats every 10 minutes.
+const OPENWEATHER_TIMEOUT_MS = 15000;
+
 const logger = new Logger();
 
 // for some reason, OpenWeather doesn't convert all fields to imperial units "For temperature in Fahrenheit and wind speed in miles/hour, use units=imperial"
@@ -29,7 +32,8 @@ export const getOpenWeatherData = async function() {
     cityLocations.map(async (city) => {
       // Fetch weather data for the city
       const cityData = await fetch(
-        `https://api.openweathermap.org/data/3.0/onecall?exclude=minutely,alerts&units=imperial&lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`
+        `https://api.openweathermap.org/data/3.0/onecall?exclude=minutely,alerts&units=imperial&lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`,
+        {signal: AbortSignal.timeout(OPENWEATHER_TIMEOUT_MS)},
       )
         .then((response) => {
           if (!response.ok) {
@@ -40,7 +44,8 @@ export const getOpenWeatherData = async function() {
 
       // Fetch air quality data for the city
       const airQualityData = await fetch(
-        `https://api.openweathermap.org/data/2.5/air_pollution?lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`
+        `https://api.openweathermap.org/data/2.5/air_pollution?lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`,
+        {signal: AbortSignal.timeout(OPENWEATHER_TIMEOUT_MS)},
       )
         .then((response) => {
           if (!response.ok) {

@@ -108,6 +108,31 @@ class LiveActivityStore {
     `).run({ id, status: status ?? null, contentState: contentState ?? null });
   }
 
+  hasStartToken(deviceId) {
+    return this.db.prepare('SELECT 1 FROM LiveActivityStartTokens WHERE deviceId = ?').get(deviceId) != null;
+  }
+
+  countStartTokens() {
+    return this.db.prepare('SELECT COUNT(*) AS count FROM LiveActivityStartTokens').get().count;
+  }
+
+  countOpen() {
+    return this.db.prepare(`SELECT COUNT(*) AS count FROM LiveActivities WHERE status != 'ended'`).get().count;
+  }
+
+  /** End activities for sailings that departed before `before` (epoch seconds): they're long over. */
+  endStale(before) {
+    return this.db.prepare(`
+      UPDATE LiveActivities SET status = 'ended', updatedAt = unixepoch()
+      WHERE status != 'ended' AND scheduledDeparture < ?
+    `).run(before).changes;
+  }
+
+  /** Delete activities that ended before `before` (epoch seconds). */
+  pruneEnded(before) {
+    return this.db.prepare(`DELETE FROM LiveActivities WHERE status = 'ended' AND updatedAt < ?`).run(before).changes;
+  }
+
   removeStartToken(deviceId) {
     this.db.prepare('DELETE FROM LiveActivityStartTokens WHERE deviceId = ?').run(deviceId);
   }

@@ -25,6 +25,38 @@ across deploys and restarts, attach a persistent disk and set:
   `/var/data/notifications.sqlite`. Otherwise they're stored in the app directory, which a deploy
   replaces.
 
+## Debug pages, health check and compression
+
+- `DEBUG_PASSWORD`: the password for everything under `/debug` and for `/export` (HTTP basic auth,
+  any user name). They show client IP addresses and raw feeds. On Render (where `RENDER` is set) they
+  answer 503 until it is set; locally they stay open. Use a long random value.
+- `/debug` lists the last 120 snapshots (10 minutes). Each one opens on its own as JSON, and they are
+  kept gzipped in memory (`src/DebugSnapshots.js`). Never render many snapshots in one response: a page
+  of all 120 restarted the server on 19 December 2026.
+- `/healthz` is a cheap liveness check for Render's health check path. It answers 200 while the server
+  runs, even when WSDOT is down, and reports `dataAgeSeconds`.
+- Responses are gzipped for clients that ask, except device requests (`cid`, `view=device`, update
+  checks, Gen 1), which FerryClocks can't inflate.
+- `/robots.txt` disallows everything.
+
+## Notification API limits
+
+`/api/v1/notifications` has no auth: the app identifies itself by a `deviceId` it makes up. So that a
+script can't fill the database, the server (`src/notifications/NotificationLimits.js`):
+
+- refuses fields longer than a sane length (400)
+- allows at most `NOTIFICATION_MAX_SUBSCRIPTIONS_PER_DEVICE` (100) active pings per device (429). A
+  repeat of the same sailing replaces the earlier ping and doesn't count
+- refuses new devices, subscriptions or Live Activities past whole-server caps (`NOTIFICATION_MAX_DEVICES`
+  50,000, `NOTIFICATION_MAX_ACTIVE_SUBSCRIPTIONS` 200,000, `NOTIFICATION_MAX_OPEN_LIVE_ACTIVITIES` 20,000)
+  with a 503, and logs a warning at most hourly
+- prunes hourly: one-time pings a day after their sailing, cancelled pings after 30 days, sent-ping
+  records after 14 days, Live Activities a day after their sailing (deleted a week after ending), and
+  rejected push tokens after 90 days
+
+Rate limiting belongs at Cloudflare (a rule on `/api/v1/notifications`, `/debug` and `/export`), not here:
+clocks behind one NAT share an IP, so never rate limit `/api/v1/route`.
+
 ## Device dashboard
 
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's

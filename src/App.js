@@ -7,6 +7,7 @@
 import 'dotenv/config';
 import { createGen1Progress } from './legacy/gen1/Progress.js';
 import express from 'express';
+import compression from 'compression';
 import Database from 'better-sqlite3';
 import {
   fetchReferenceSailings,
@@ -60,6 +61,7 @@ import FcmClient from './notifications/FcmClient.js';
 import PushClients from './notifications/PushClients.js';
 import { getAttentionItems } from './attention/AttentionItems.js';
 import { createNotificationRouter } from './notifications/NotificationRoutes.js';
+import { getNotificationLimits } from './notifications/NotificationLimits.js';
 import DeviceTracker, { ACTIVE_WINDOW_SECONDS } from './DeviceTracker.js';
 import { createUpdateCheckPruner, getUpdateCheckRetentionOptions } from './UpdateCheckRetention.js';
 import GeoLocator from './GeoLocator.js';
@@ -84,6 +86,15 @@ import { startSourceChecks } from './systems/ServiceChanges.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
+import DebugSnapshots, { SNAPSHOT_PARTS, sendGzippedJson } from './DebugSnapshots.js';
+import {
+  errorHandler,
+  healthHandler,
+  installProcessHandlers,
+  requireDebugAuth,
+  robotsTxt,
+} from './HttpHardening.js';
+import zlib from 'zlib';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -102,6 +113,7 @@ const terminalLocationFetchInterval = 86400000;
 const terminalSailingSpaceFetchInterval = 5000;
 const appVersion = process.env.npm_package_version;
 const logger = new Logger();
+installProcessHandlers(logger);
 const notificationStore = new NotificationStore();
 const apnsClient = new ApnsClient(logger);
 const liveActivityStore = new LiveActivityStore(notificationStore.db);
@@ -115,9 +127,10 @@ const notificationEvaluator = new NotificationEvaluator(
     logger,
     liveActivityStore,
 );
-// The latest processed data, served by the route endpoints from memory (AppData keeps the last
-// debugEventLimit snapshots for the debug views). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
+// The latest processed data, served by the route endpoints from memory (debugSnapshots keeps the last
+// few, gzipped, for /debug). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
 let latestSnapshot = null;
+const debugSnapshots = new DebugSnapshots();
 // One vessel poll at a time: overlapping polls could finish out of order and process older data last.
 let vesselFetchInFlight = false;
 let latestAisData = null;
@@ -330,14 +343,6 @@ const db = new Database(':memory:');
 db.pragma('journal_mode = WAL');
 process.on('exit', () => db.close());
 db.exec(`
-  CREATE TABLE AppData (
-    id INTEGER PRIMARY KEY,
-    saveDate INTEGER,
-    vesselData JSON,
-    ferryTempoData JSON
-  )
-`);
-db.exec(`
   CREATE TABLE WeatherData (
     id INTEGER PRIMARY KEY,
     saveDate INTEGER,
@@ -435,6 +440,12 @@ const selectLatestUpdateCheckByCid = db.prepare(`
   WHERE deviceCid != ''
   GROUP BY deviceCid
 `);
+
+// FerryClocks and Gen 1 devices: route data for a clock (`cid` or view=device) and the update checks.
+function isDeviceRequest(request) {
+  return Boolean(request.query.cid) || request.query.view === 'device' ||
+    /^\/(gen1\/|api\/v1\/(check-update|update)\b)/.test(request.path);
+}
 
 function sanitizeQueryValue(value) {
   const normalizedValue = Array.isArray(value) ? value.join(',') : `${value ?? ''}`;
@@ -577,9 +588,42 @@ function summarizeUpdateChecks(updateChecks) {
 }
 
 // Set up the Express app.
-app.use(express.json());
+app.disable('x-powered-by');
 app.set('view engine', 'pug');
-app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore, () => latestSnapshot?.ferryTempoData));
+// Compile each template once. Express only caches them when NODE_ENV is production.
+app.set('view cache', true);
+// Gzip text responses for clients that ask (Cloudflare does, for browsers and the app). That cuts
+// Render's bandwidth; a full route is ~15-20 KB of JSON and gzips to ~3 KB. Device requests are never
+// compressed, whatever Cloudflare asks for on their behalf: a FerryClock has ~60 KB of RAM for a
+// request and its firmware doesn't inflate gzip. Firmware (octet-stream) isn't compressible anyway, and
+// responses that are already gzipped (tides, sky, debug snapshots) are left alone.
+app.use(compression({filter: (request, response) => !isDeviceRequest(request) && compression.filter(request, response)}));
+app.use(express.json());
+app.get('/robots.txt', robotsTxt);
+app.get('/healthz', healthHandler(() => latestSnapshot?.saveDate ?? null));
+// Everything under /debug, and /export, needs DEBUG_PASSWORD on Render (src/HttpHardening.js).
+app.use(['/debug', '/export'], requireDebugAuth());
+const notificationLimits = getNotificationLimits(process.env);
+app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore,
+    () => latestSnapshot?.ferryTempoData, notificationLimits, logger));
+
+// Hourly: drop notification rows that can no longer do anything (expired one-time pings, cancelled
+// subscriptions, old sent-ping records, long-over Live Activities), so the database stays bounded.
+const pruneNotifications = () => {
+  try {
+    const now = getCurrentEpochSeconds();
+    const pruned = notificationStore.prune(notificationLimits, now);
+    pruned.staleLiveActivities = liveActivityStore.endStale(now - notificationLimits.onceSubscriptionGraceSeconds);
+    pruned.endedLiveActivities = liveActivityStore.pruneEnded(now - notificationLimits.endedLiveActivityRetentionSeconds);
+    if (Object.values(pruned).some((count) => count > 0)) {
+      logger.info(`Pruned notification rows: ${JSON.stringify(pruned)}`);
+    }
+  } catch (error) {
+    logger.error(`Notification pruning failed: ${error.message}`);
+  }
+};
+pruneNotifications();
+setInterval(pruneNotifications, 60 * 60 * 1000).unref();
 
 app.get('/', (request, response) => {
   const sanitizedVersion = validator.escape(appVersion);  // Escapes HTML special characters
@@ -593,23 +637,30 @@ app.get('/', (request, response) => {
   });
 });
 
-// Each row is pretty-printed in full, so a page of the whole hour (~720 rows) is a very large response.
-const debugEventLimit = 120;
+// The snapshots /debug lists: 10 minutes of 5-second polls.
+const debugEventLimit = debugSnapshots.limit;
 
-// Debug route for debugging and user-friendly routing. But limit results to avoid overloading memory
+// Lists the recent snapshots with their sizes. Each one opens on its own (below): building one page
+// from all 120 of them at once restarted the server (19 December 2026).
 app.get('/debug', (request, response) => {
-  const select = db.prepare(`
-    SELECT 
-      saveDate,
-      vesselData,
-      ferryTempoData 
-    FROM AppData
-    ORDER BY id DESC
-    LIMIT ?`);
-  const events = select.all(debugEventLimit);
-
   const sanitizedVersion = validator.escape(appVersion);
-  response.render('debug', { events, limit: debugEventLimit, version: sanitizedVersion });
+  response.render('debug', {
+    events: debugSnapshots.list(),
+    limit: debugEventLimit,
+    memoryKilobytes: Math.round(debugSnapshots.memoryBytes() / 1024),
+    version: sanitizedVersion,
+  });
+});
+
+// One part of one snapshot, as JSON: /debug/snapshot/<id>/vessels or /debug/snapshot/<id>/ferrytempo.
+app.get('/debug/snapshot/:id/:part', (request, response) => {
+  const snapshot = debugSnapshots.get(Number(request.params.id), request.params.part);
+  if (!snapshot) {
+    response.status(404).type('text')
+        .send(`No such snapshot (it may have aged out). Parts: ${SNAPSHOT_PARTS.join(', ')}.`);
+    return;
+  }
+  sendGzippedJson(request, response, snapshot.gzipped);
 });
 
 // Debug route for debugging and user-friendly routing.
@@ -747,26 +798,42 @@ app.get('/debug/route/:routeId', (request, response) => {
   }));
 });
 
-// Export route for downloading the event data as a CSV file.
+// Export route for downloading the event data as a CSV file: saveDate, vessel data, Ferry Tempo data.
+// Streamed one snapshot at a time, so it never holds more than one inflated snapshot in memory.
 app.get('/export', (request, response) => {
-  const select = db.prepare(`
-    SELECT
-      saveDate,
-      vesselData,
-      ferryTempoData
-    FROM AppData
-    ORDER BY id DESC`);
-  const events = select.all();
-  if (!events || events.length === 0) {
+  const snapshots = debugSnapshots.all();
+  if (snapshots.length === 0) {
     response.setHeader('Content-Type', 'text');
     response.status(204).send('No event data available.');
     return;
   }
-  // Generate the CSV file by splitting the events into their values, separated by commas and newlines.
-  const eventsCSV = events.map((event) => Object.values(event).join()).join('\n');
-  response.setHeader('Content-disposition', `attachment; filename=ferry-tempo-events-${events[0].saveDate}.csv`);
+  response.setHeader('Content-disposition', `attachment; filename=ferry-tempo-events-${snapshots[0].saveDate}.csv`);
   response.set('Content-Type', 'text/csv');
-  response.status(200).send(eventsCSV);
+  response.status(200);
+
+  let index = 0;
+  let closed = false;
+  response.on('close', () => {
+    closed = true;
+  });
+  const writeNext = () => {
+    while (!closed && index < snapshots.length) {
+      const snapshot = snapshots[index++];
+      const row = [
+        snapshot.saveDate,
+        zlib.gunzipSync(snapshot.parts.vessels.gzipped),
+        zlib.gunzipSync(snapshot.parts.ferrytempo.gzipped),
+      ].join(',') + (index < snapshots.length ? '\n' : '');
+      if (!response.write(row)) {
+        response.once('drain', writeNext);
+        return;
+      }
+    }
+    if (!closed) {
+      response.end();
+    }
+  };
+  writeNext();
 });
 
 // Endpoint for fetching route data.
@@ -966,6 +1033,7 @@ function memoryMegabytes() {
   return {
     ...Object.fromEntries(Object.entries(process.memoryUsage()).map(([key, bytes]) => [key, Math.round(bytes / 1048576)])),
     aisWorkerHeapMB: aisWorkerHeap === null ? null : Math.round(aisWorkerHeap / 1048576),
+    debugSnapshotsMB: Math.round(debugSnapshots.memoryBytes() / 1048576),
   };
 }
 app.get('/debug/memory', (request, response) => {
@@ -1189,6 +1257,9 @@ app.get('/api/v1/weather/:city', (req, res) => {
   }
 });
 
+// Last: log errors thrown by any handler above and answer 500 without a stack trace.
+app.use(errorHandler(logger));
+
 // Start Express service.
 app.listen(PORT, () => {
   logger.info(`======= FTServer v${appVersion} listening on port ${PORT} =======`);
@@ -1322,23 +1393,6 @@ const fetchTerminalSailingSpaceDataForPorts = () => {
       });
 };
 
-const insertAppData = db.prepare(`
-  INSERT INTO AppData (
-    saveDate,
-    vesselData,
-    ferryTempoData
-  ) VALUES (
-    ?,
-    json(?),
-    json(?)
-  )
-`);
-// Only as many snapshots as /debug shows (10 minutes). An hour of them, each about half a megabyte with the
-// other systems' routes, outgrew Render's memory limit and restarted the server (1 December 2026).
-const purgeAppData = db.prepare(`
-  DELETE from AppData
-  WHERE id <= (SELECT max(id) FROM AppData) - ?
-`);
 
 // Start the data processing loop.
 const fetchAndProcessData = () => {
@@ -1374,9 +1428,8 @@ const fetchAndProcessData = () => {
 
         latestSnapshot = {saveDate: Math.floor(Date.now() / 1000), ferryTempoData};
 
-        // Keep a row for the debug views, and purge any beyond the expiration limit.
-        insertAppData.run(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));
-        purgeAppData.run(debugEventLimit);
+        // Keep a gzipped copy for /debug (only the last debugEventLimit are kept).
+        debugSnapshots.add(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));
       })
       .catch((error) => logger.error(`WSDOT is returning: ${error}`))
       .finally(() => {

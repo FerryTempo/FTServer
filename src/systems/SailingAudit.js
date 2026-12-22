@@ -202,9 +202,22 @@ export function exportAudit() {
   return audits;
 }
 
-/** Restore exportAudit's output. */
+/**
+ * Restore exportAudit's output, keeping only routes the server still has: saved state can outlive a renamed or
+ * removed route (Kitsap's kff-* became kf-*), and a system no longer watched never has its old days dropped.
+ */
 export function importAudit(state) {
-  audits = state && typeof state === 'object' ? state : {};
+  audits = {};
+  if (!state || typeof state !== 'object') return;
+  for (const [systemId, audit] of Object.entries(state)) {
+    const routes = new Set(routesOf(systemId));
+    if (!routes.size || !audit || typeof audit !== 'object') continue;
+    const known = (key) => routes.has(key.split('|')[0]);
+    const keep = (object) => Object.fromEntries(Object.entries(object || {}).filter(([key]) => known(key)));
+    audits[systemId] = {...audit, days: Object.fromEntries(Object.entries(audit.days || {}).map(([sailingDay, day]) =>
+      [sailingDay, {...day, sailings: keep(day.sailings), left: keep(day.left), doubles: keep(day.doubles),
+        alerted: keep(day.alerted), moves: (day.moves || []).filter((move) => routes.has(move.routeId))}]))};
+  }
 }
 
 /** Forget everything (tests). */

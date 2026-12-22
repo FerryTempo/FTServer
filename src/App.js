@@ -985,9 +985,10 @@ app.get('/debug/positions/:system/:boat', (request, response) => {
 
 // Each route's sailings since yesterday: which had a boat seen leaving, and why not (src/systems/SailingAudit.js).
 app.get('/debug/audit', (request, response) => {
+  const audit = JSON.stringify(getAudit(getCurrentEpochSeconds()), null, 2);
   response.setHeader('Content-Type', 'application/json');
   response.writeHead(200);
-  response.end(JSON.stringify(getAudit(getCurrentEpochSeconds()), null, 2));
+  response.end(audit);
 });
 
 // Endpoint for fetching route data.

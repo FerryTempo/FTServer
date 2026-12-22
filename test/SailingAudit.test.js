@@ -1,5 +1,7 @@
 import {systemRoutes, systemTerminals} from '../data/systems/SystemRoutes.js';
-import {auditItems, getAudit, judgeDay, observeSystem, resetAudit, SETTLE_SECONDS} from '../src/systems/SailingAudit.js';
+import {
+  auditItems, exportAudit, getAudit, importAudit, judgeDay, observeSystem, resetAudit, SETTLE_SECONDS,
+} from '../src/systems/SailingAudit.js';
 import {gtfsInstant} from '../src/systems/SystemTimetable.js';
 import {buildSystemData, getSystemDebug, resetSystemState, updatePositions} from '../src/systems/SystemVessels.js';
 
@@ -139,6 +141,21 @@ describe('Sailing audit', () => {
     watch('16:00', '17:55', () => ({alerted: ['kcwt-ws']}));
     expect(auditItems('kcwt', 'King County Water Taxi', DAY, seattle('17:55')).map((item) => item.key))
         .toEqual(['audit:kcwt-ws:none']);
+  });
+
+  test('restored state drops routes and systems the server no longer has (Kitsap kff-* became kf-*)', () => {
+    watch('16:00', '17:55');
+    const saved = exportAudit();
+    const oldDay = {sailings: {'kff-an': [['BFF', seattle('16:25')]]}, left: {}, moves: [], alerted: {'kff-an': true},
+      doubles: {[`kff-an|BFF|${seattle('16:25')}`]: ['A', 'B']}};
+    saved.kff = {watchedAt: seattle('17:55'), gaps: [], days: {[DAY]: oldDay}};
+    saved.kcwt.days[DAY].sailings['kcwt-gone'] = [['SCR', seattle('16:25')]];
+    importAudit(JSON.parse(JSON.stringify(saved)));
+    expect(() => getAudit(seattle('17:55'))).not.toThrow();
+    const audit = getAudit(seattle('17:55'));
+    expect(Object.keys(audit)).toEqual(['kcwt']);
+    expect(Object.keys(audit.kcwt[DAY]).sort()).toEqual(['kcwt-vi', 'kcwt-ws']);
+    expect(audit.kcwt[DAY]['kcwt-ws'].missing).toHaveLength(3);
   });
 
   test('sailings settle 45 minutes after their time', () => {

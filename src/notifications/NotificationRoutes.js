@@ -73,10 +73,11 @@ function validateSubscription(body) {
  * @param {Function} getFerryTempoData - Returns the latest route data.
  * @param {object} limits - Caps (NotificationLimits.js).
  * @param {object} logger - Logger, for caps being reached.
+ * @param {object} routeAlertStore - RouteAlertStore.
  * @return {object} Express router.
  */
 export function createNotificationRouter(store, liveActivityStore, getFerryTempoData = () => null,
-    limits = DEFAULT_NOTIFICATION_LIMITS, logger = null) {
+    limits = DEFAULT_NOTIFICATION_LIMITS, logger = null, routeAlertStore = null) {
   const router = express.Router();
 
   // Over-long fields are refused rather than stored (the body limit alone allows 100 KB a field).
@@ -187,6 +188,25 @@ export function createNotificationRouter(store, liveActivityStore, getFerryTempo
       return;
     }
     res.status(204).end();
+  });
+
+  // Route alerts: replaces the routes whose new route-only alerts the device is pushed. Empty turns them off.
+  // Routes this server doesn't know are left out, so a newer app still gets the rest.
+  router.put('/route-alerts', (req, res) => {
+    const deviceId = cleanString(req.body.deviceId);
+    if (!deviceId || !Array.isArray(req.body.routeIds)) {
+      res.status(400).json({ error: 'deviceId and a routeIds array are required.' });
+      return;
+    }
+    const routeIds = [...new Set(req.body.routeIds)]
+        .filter((routeId) => typeof routeId === 'string' && Object.hasOwn(routeFTData, routeId));
+    if (routeIds.length > 0 && routeAlertStore.getRoutes(deviceId).length === 0 &&
+        routeAlertStore.countDevices() >= limits.maxDevices) {
+      refuseAtCapacity(res, `${limits.maxDevices} route alert devices`);
+      return;
+    }
+    routeAlertStore.setRoutes(deviceId, routeIds);
+    res.json({ routeIds });
   });
 
   router.post('/live-activities/start-token', (req, res) => {

@@ -56,6 +56,8 @@ import { startStatePersistence } from './StatePersistence.js';
 import NotificationEvaluator from './notifications/NotificationEvaluator.js';
 import LiveActivityStore from './notifications/LiveActivityStore.js';
 import LiveActivityEvaluator from './notifications/LiveActivityEvaluator.js';
+import RouteAlertStore from './notifications/RouteAlertStore.js';
+import RouteAlertEvaluator from './notifications/RouteAlertEvaluator.js';
 import ApnsClient from './notifications/ApnsClient.js';
 import FcmClient from './notifications/FcmClient.js';
 import PushClients from './notifications/PushClients.js';
@@ -118,15 +120,14 @@ const notificationStore = new NotificationStore();
 const apnsClient = new ApnsClient(logger);
 const liveActivityStore = new LiveActivityStore(notificationStore.db);
 const liveActivityEvaluator = new LiveActivityEvaluator(liveActivityStore, apnsClient, logger);
-const notificationEvaluator = new NotificationEvaluator(
-    notificationStore,
-    new PushClients({
-      ios: apnsClient,
-      android: new FcmClient(logger),
-    }),
-    logger,
-    liveActivityStore,
-);
+const pushClients = new PushClients({
+  ios: apnsClient,
+  android: new FcmClient(logger),
+});
+const notificationEvaluator = new NotificationEvaluator(notificationStore, pushClients, logger, liveActivityStore);
+const routeAlertStore = new RouteAlertStore(notificationStore.db);
+const routeAlertEvaluator = new RouteAlertEvaluator(routeAlertStore, pushClients, logger,
+    (deviceId) => notificationStore.markTokenDisabled(deviceId));
 // The latest processed data, served by the route endpoints from memory (debugSnapshots keeps the last
 // few, gzipped, for /debug). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
 let latestSnapshot = null;
@@ -605,7 +606,7 @@ app.get('/healthz', healthHandler(() => latestSnapshot?.saveDate ?? null));
 app.use(['/debug', '/export'], requireDebugAuth());
 const notificationLimits = getNotificationLimits(process.env);
 app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore,
-    () => latestSnapshot?.ferryTempoData, notificationLimits, logger));
+    () => latestSnapshot?.ferryTempoData, notificationLimits, logger, routeAlertStore));
 
 // Hourly: drop notification rows that can no longer do anything (expired one-time pings, cancelled
 // subscriptions, old sent-ping records, long-over Live Activities), so the database stays bounded.
@@ -613,6 +614,7 @@ const pruneNotifications = () => {
   try {
     const now = getCurrentEpochSeconds();
     const pruned = notificationStore.prune(notificationLimits, now);
+    Object.assign(pruned, routeAlertStore.prune(notificationLimits, now));
     pruned.staleLiveActivities = liveActivityStore.endStale(now - notificationLimits.onceSubscriptionGraceSeconds);
     pruned.endedLiveActivities = liveActivityStore.pruneEnded(now - notificationLimits.endedLiveActivityRetentionSeconds);
     if (Object.values(pruned).some((count) => count > 0)) {
@@ -1426,6 +1428,8 @@ const fetchAndProcessData = () => {
             .catch((error) => logger.error(`Notification evaluation failed: ${error.message}`));
         liveActivityEvaluator.process(ferryTempoData)
             .catch((error) => logger.error(`Live Activity evaluation failed: ${error.message}`));
+        routeAlertEvaluator.process(ferryTempoData)
+            .catch((error) => logger.error(`Route alert evaluation failed: ${error.message}`));
 
         latestSnapshot = {saveDate: Math.floor(Date.now() / 1000), ferryTempoData};
 

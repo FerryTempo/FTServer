@@ -57,6 +57,15 @@ script can't fill the database, the server (`src/notifications/NotificationLimit
 Rate limiting belongs at Cloudflare (a rule on `/api/v1/notifications`, `/debug` and `/export`), not here:
 clocks behind one NAT share an IP, so never rate limit `/api/v1/route`.
 
+## Route alerts
+
+The app's opt-in ROUTE Alerts toggle sends `PUT /api/v1/notifications/route-alerts` with `{deviceId, routeIds}`
+(the whole list each time; empty turns them off). Each new route-only alert in a route's `RouteAlerts` is then
+pushed once to that route's devices (`src/notifications/RouteAlertEvaluator.js`). Route-only means it names a
+single route, as in the app; the Fauntleroy / Vashon / Southworth triangle counts as one. Alerts already showing
+when a device opts in aren't sent. An alert gone for a day is new if it returns. Failed sends are retried each
+minute for an hour.
+
 ## Device dashboard
 
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's

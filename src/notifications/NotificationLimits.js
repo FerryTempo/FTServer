@@ -20,6 +20,9 @@ export const DEFAULT_NOTIFICATION_LIMITS = {
   inactiveRetentionSeconds: 30 * DAY_SECONDS, // cancelled or replaced subscriptions
   firedRetentionSeconds: 14 * DAY_SECONDS, // sent-ping records (they only stop a repeat)
   endedLiveActivityRetentionSeconds: 7 * DAY_SECONDS,
+  // Alerts missing from the feeds this long: the same words again are a new alert. Long enough to ride out
+  // a feed outage without pushing everything again.
+  seenRouteAlertRetentionSeconds: DAY_SECONDS,
   disabledTokenRetentionSeconds: 90 * DAY_SECONDS, // tokens APNs or FCM rejected
 };
 

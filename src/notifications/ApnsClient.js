@@ -3,6 +3,8 @@ import http2 from 'http2';
 import crypto from 'crypto';
 import { getNotificationText } from './NotificationText.js';
 
+const REQUEST_TIMEOUT_MS = 15000;
+
 function base64UrlEncode(value) {
   return Buffer.from(value)
       .toString('base64')
@@ -36,6 +38,7 @@ class ApnsClient {
         deviceToken,
         this.buildNotificationPayload(payload),
         options.environment,
+        payload.collapseId ? { 'apns-collapse-id': payload.collapseId } : {},
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return { sent: true };
@@ -103,6 +106,9 @@ class ApnsClient {
       const body = JSON.stringify(notificationPayload);
 
       client.on('error', reject);
+      // Always settle: a silent or dropped connection counts as a failed send.
+      client.setTimeout(REQUEST_TIMEOUT_MS, () => client.destroy(new Error('APNs request timed out.')));
+      client.on('close', () => reject(new Error('APNs connection closed.')));
 
       const request = client.request({
         ':method': 'POST',

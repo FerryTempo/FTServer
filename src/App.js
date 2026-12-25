@@ -1685,7 +1685,13 @@ if ((weatherKey == undefined) || (weatherKey == 'undefined') || (weatherKey == n
   const fetchWeatherData = () => {
     getOpenWeatherData()
         .then((openWeather) => {
-          const weatherData = processOpenWeatherData(openWeather);
+          const freshData = processOpenWeatherData(openWeather);
+          if (Object.keys(freshData).length === 0) {
+            throw new Error('no city could be updated');
+          }
+          // A city that failed this time keeps its last weather. Its own "timestamp" shows how old that is.
+          const previous = db.prepare('SELECT weatherData FROM WeatherData ORDER BY rowid DESC LIMIT 1').get();
+          const weatherData = {...(previous ? JSON.parse(previous.weatherData) : {}), ...freshData};
           const insert = db.prepare(`
             INSERT INTO WeatherData (
               saveDate,

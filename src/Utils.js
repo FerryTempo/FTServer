@@ -8,7 +8,7 @@ import StorageManager from './StorageManager.js';
 import routeFTData from '../data/RouteFTData.js';
 import routePositionData from '../data/RoutePositionData.js';
 import boatData from '../data/BoatData.js';
-import solstice from '../data/SolsticeLookup.js';
+import { getSeasonStart } from './Seasons.js';
 
 const logger = new Logger();
 const storage = new StorageManager();
@@ -116,30 +116,36 @@ export function getTimeFromEpochSeconds(epochSec, timeZoneOrOffset) {
 }
 
 
+// The local calendar date, e.g. "2024-06-20".
+function getLocalDate(date, timeZone) {
+  return new Intl.DateTimeFormat('en-CA', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(date);
+}
+
+function isOnDateOf(epochSec, timeZone, seasons) {
+  const date = new Date(epochSec * 1000);
+  const localDate = getLocalDate(date, timeZone);
+  const year = Number(localDate.slice(0, 4));
+  return seasons.some((season) => getLocalDate(getSeasonStart(year, season), timeZone) === localDate);
+}
+
 /** 
- * Determine if the input epoch time is a solstice
+ * Determine if the input epoch time is on the local date of a solstice
  * @param {number} epochSec - The epoch time in seconds
+ * @param {string} timeZone - IANA timezone name
  * @return {boolean} - True if the epoch time is a solstice, false otherwise
  */
-export function isSolstice(epochSec) {
-  const epochTime = epochSec * 1000;
-  let d = new Date(epochTime);
-  let year = d.getFullYear();
-  let mdy = pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + year;
-  return (mdy == solstice[year]['summerSolstice'] || mdy == solstice[year]['winterSolstice']);
+export function isSolstice(epochSec, timeZone = 'America/Los_Angeles') {
+  return isOnDateOf(epochSec, timeZone, ['june', 'december']);
 }
 
 /**
- * Determine if the input epoch time is an equinox
- * @param {*} epochSec 
+ * Determine if the input epoch time is on the local date of an equinox
+ * @param {number} epochSec - The epoch time in seconds
+ * @param {string} timeZone - IANA timezone name
  * @return {boolean} - True if the epoch time is a equinox, false otherwise
  */
-export function isEquinox(epochSec) {
-  const epochTime = epochSec * 1000;
-  let d = new Date(epochTime);
-  let year = d.getFullYear();
-  let mdy = pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + year;
-  return (mdy == solstice[year]['vernalEquinox'] || mdy == solstice[year]['autumnalEquinox']);
+export function isEquinox(epochSec, timeZone = 'America/Los_Angeles') {
+  return isOnDateOf(epochSec, timeZone, ['march', 'september']);
 }
 
 /**

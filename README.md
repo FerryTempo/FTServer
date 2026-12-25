@@ -223,6 +223,20 @@ forecast, else the grid value covering now) with the day's high and low, from th
 the route data. Each place is fetched from NWS at most every 10 minutes (`src/environment/Weather.js`).
 NWS covers the US only.
 
+## Solar (Bluebird Village)
+
+`/api/v1/solar/bluebird` gives the array's power now and energy this month (`src/SolarEdge.js`). A value that
+isn't known is `null`. SolarEdge is read every 30 minutes in daylight, which fits its free plan. To set it up:
+
+1. As the site owner, create an application at https://developer.solaredge.com with the Monitoring API, Site
+   Access and the `SITE_DATA` scope. Its redirect URL must equal `SOLAREDGE_REDIRECT_URL` exactly.
+2. Set `SOLAREDGE_CLIENT_ID`, `SOLAREDGE_CLIENT_SECRET`, `SOLAREDGE_SITE_ID` and `SOLAREDGE_REDIRECT_URL`
+   (`https://<server>/solaredge/callback`). `STATE_DIR` must be set too, or each restart loses the approval.
+3. Open `/debug/solaredge` and choose "Approve access".
+
+The approval lasts 24 months, and ends early after 14 days without use. `/debug/solaredge` shows whether it still
+works. Use each approval on one server only: a second server renewing it would lock the first one out.
+
 ## Needs attention
 
 The home page lists what needs attention (`src/attention/AttentionItems.js`) and the deployed commit (Render's

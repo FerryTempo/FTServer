@@ -88,6 +88,8 @@ import { startSourceChecks } from './systems/ServiceChanges.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
+import { getSolarEdgeConfig, POLL_SECONDS as SOLAR_POLL_SECONDS, SolarEdge } from './SolarEdge.js';
+import { createSolarEdgeRouter } from './SolarEdgeRoutes.js';
 import DebugSnapshots, { SNAPSHOT_PARTS, sendGzippedJson } from './DebugSnapshots.js';
 import {
   errorHandler,
@@ -604,6 +606,16 @@ app.get('/robots.txt', robotsTxt);
 app.get('/healthz', healthHandler(() => latestSnapshot?.saveDate ?? null));
 // Everything under /debug, and /export, needs DEBUG_PASSWORD on Render (src/HttpHardening.js).
 app.use(['/debug', '/export'], requireDebugAuth());
+
+// Bluebird Village's solar array (src/SolarEdge.js). It follows Ketchum's daylight.
+const solarEdgeConfig = getSolarEdgeConfig();
+const solarEdge = solarEdgeConfig ? new SolarEdge(solarEdgeConfig, {
+  getSunTimes: () => {
+    const row = db.prepare('SELECT weatherData FROM WeatherData ORDER BY rowid DESC LIMIT 1').get();
+    return row ? JSON.parse(row.weatherData).ketchum?.astronomical ?? null : null;
+  },
+}) : null;
+app.use(createSolarEdgeRouter(solarEdge));
 const notificationLimits = getNotificationLimits(process.env);
 app.use('/api/v1/notifications', createNotificationRouter(notificationStore, liveActivityStore,
     () => latestSnapshot?.ferryTempoData, notificationLimits, logger, routeAlertStore));
@@ -1469,6 +1481,13 @@ setInterval(fetchScheduleAlertDataForRoutes, scheduleAlertFetchInterval);
 logger.info(`Fetching terminal sailing space data every ${terminalSailingSpaceFetchInterval / 1000} seconds.`);
 fetchTerminalSailingSpaceDataForPorts();
 setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInterval);
+
+if (solarEdge) {
+  logger.info(`Fetching solar data every ${SOLAR_POLL_SECONDS / 60} minutes in daylight.`);
+  // Shortly after startup, once the weather has brought today's sun times.
+  setTimeout(() => solarEdge.poll(), 30 * 1000);
+  setInterval(() => solarEdge.poll(), SOLAR_POLL_SECONDS * 1000);
+}
 
 // Build this year's and next year's tides and sky shortly after startup, so requests find them ready.
 setTimeout(() => prewarmEnvironment(logger), 3 * 60 * 1000);

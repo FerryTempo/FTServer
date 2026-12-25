@@ -160,6 +160,41 @@ describe('LiveActivityEvaluator', () => {
     expect(pushes.at(-1).aps['content-state']).toMatchObject({ inbound: 'docked', arrivalDelay: null });
   });
 
+  test('a sailing projected to leave late carries its projected departure until it leaves', async () => {
+    const id = track('started');
+    store.setUpdateToken(id, 'd1', 'update-token');
+    const last = { ScheduledDeparture: departure - 3000, ActualDeparture: departure - 2400, DepartureDelay: 600 };
+    const boat = {
+      Direction: 'WN', ScheduledDeparture: departure - 3000, VesselName: 'Wenatchee', InService: true, OnDuty: true,
+      AtDock: false, ETA: departure - 360,
+    };
+    const data = {
+      'sea-bi': {
+        defaultCrossingSeconds: 2100,
+        portData: {
+          portWN: { PortSailingStates: [{ ScheduledDeparture: departure, VesselPosition: 2, State: 'upcoming' }] },
+          portES: { PortSailingStates: [{ ...last, VesselPosition: 2, State: 'departed' }] },
+        },
+        boatData: { boat2: boat },
+      },
+    };
+    await evaluator.process(data, departure - 900);
+    expect(pushes.at(-1).aps['content-state']).toMatchObject({ phase: 'waiting', projectedDeparture: departure + 480 });
+
+    data['sea-bi'].boatData.boat2 = {
+      ...boat, Direction: 'ES', ScheduledDeparture: departure, AtDock: true, ETA: null, ArrivedDock: departure - 360,
+    };
+    await evaluator.process(data, departure - 300);
+    expect(pushes.at(-1).aps['content-state']).toMatchObject({ phase: 'atDock', projectedDeparture: departure + 480 });
+
+    data['sea-bi'].boatData.boat2 = {
+      ...boat, Direction: 'ES', ScheduledDeparture: departure, LeftDock: departure + 480, ETA: departure + 2580,
+    };
+    await evaluator.process(data, departure + 490);
+    expect(pushes.at(-1).aps['content-state'].phase).toBe('underway');
+    expect(pushes.at(-1).aps['content-state'].projectedDeparture).toBeUndefined();
+  });
+
   test('no inbound boat once the sailing has departed', async () => {
     const id = track('started');
     store.setUpdateToken(id, 'd1', 'update-token');

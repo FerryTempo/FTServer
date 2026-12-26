@@ -1,6 +1,7 @@
 // Drives Live Activities for tracked sailings from each processed snapshot: a push-to-start
 // leadSeconds before departure, updates when the boat's state changes, and an end on arrival.
 import {routeTimeZone} from '../../data/systems/SystemRoutes.js';
+import {projectedDeparture} from '../ProjectedDeparture.js';
 
 export const leadSeconds = 30 * 60;
 const dismissSeconds = 10 * 60;
@@ -58,6 +59,7 @@ function minutesFrom(target, now) {
 
 export function buildContentState(
     boat, previous, now = Math.floor(Date.now() / 1000), scheduledDeparture = null, inboundBoat = null,
+    projected = null,
 ) {
   const wasUnderway = previous?.phase === 'underway' || previous?.phase === 'arrived';
   if (!boat || (boat.AtDock && wasUnderway)) {
@@ -75,6 +77,9 @@ export function buildContentState(
       waiting.inboundTo = inboundBoat.inboundTo;
       waiting.arrivalDelay = inboundBoat.AtDock ? null : roundToMinute(inboundBoat.ArrivalDelay);
     }
+    if (projected) {
+      waiting.projectedDeparture = projected;
+    }
     return waiting;
   }
 
@@ -86,6 +91,8 @@ export function buildContentState(
       eta: null,
       departureDelay: Math.max(0, roundToMinute(boat.DepartureDelay) ?? 0),
       minutes: minutesFrom(scheduledDeparture, now),
+      // Only when it's projected to leave late: the time the app shows in parentheses.
+      ...(projected && { projectedDeparture: projected }),
     };
   }
 
@@ -130,6 +137,7 @@ class LiveActivityEvaluator {
     const state = buildContentState(
         findBoat(ferryTempoData, activity), previous, now, activity.scheduledDeparture,
         findInboundBoat(ferryTempoData, activity),
+        projectedDeparture(ferryTempoData[activity.routeId], activity.direction, activity.scheduledDeparture, now),
     );
 
     if (activity.status === 'pending') {

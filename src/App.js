@@ -88,7 +88,7 @@ import { startSourceChecks } from './systems/ServiceChanges.js';
 import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
-import { getSolarEdgeConfig, POLL_SECONDS as SOLAR_POLL_SECONDS, SolarEdge } from './SolarEdge.js';
+import { getSolarEdgeConfig, CHECK_SECONDS as SOLAR_CHECK_SECONDS, SolarEdge } from './SolarEdge.js';
 import { createSolarEdgeRouter } from './SolarEdgeRoutes.js';
 import DebugSnapshots, { SNAPSHOT_PARTS, sendGzippedJson } from './DebugSnapshots.js';
 import {
@@ -1483,10 +1483,10 @@ fetchTerminalSailingSpaceDataForPorts();
 setInterval(fetchTerminalSailingSpaceDataForPorts, terminalSailingSpaceFetchInterval);
 
 if (solarEdge) {
-  logger.info(`Fetching solar data every ${SOLAR_POLL_SECONDS / 60} minutes in daylight.`);
+  logger.info('Fetching solar data every 15 to 20 minutes in daylight.');
   // Shortly after startup, once the weather has brought today's sun times.
   setTimeout(() => solarEdge.poll(), 30 * 1000);
-  setInterval(() => solarEdge.poll(), SOLAR_POLL_SECONDS * 1000);
+  setInterval(() => solarEdge.poll(), SOLAR_CHECK_SECONDS * 1000);
 }
 
 // Build this year's and next year's tides and sky shortly after startup, so requests find them ready.

@@ -21,10 +21,13 @@ const ACCESS_MONTHS = 24;  // the longest SolarEdge allows
 const PENDING_APPROVAL_SECONDS = 15 * 60;
 const TOKEN_EXPIRY_MARGIN_SECONDS = 60;
 
-export const POLL_SECONDS = 30 * 60;
-// Energy is read on every second poll. With daylight-only polling that keeps the longest June day under 55 calls,
-// inside the free plan's 2,000 a month.
-const ENERGY_POLL_SECONDS = 55 * 60;
+// How often to call poll(), which only calls SolarEdge when a reading is due.
+export const CHECK_SECONDS = 60;
+// The free plan allows 2,000 calls a month. This leaves some for restarts.
+const MAX_CALLS_PER_DAY = 58;
+// SolarEdge reports power as 15-minute averages, so reading it more often shows nothing new.
+const MIN_POWER_POLL_SECONDS = 15 * 60;
+const ENERGY_POLL_SECONDS = 3 * 60 * 60;
 // Keep polling this long after sunset, for the last of the day's production.
 const AFTER_SUNSET_SECONDS = 60 * 60;
 const POWER_WINDOW_SECONDS = 3 * 60 * 60;
@@ -98,6 +101,7 @@ export class SolarEdge {
     this.pendingApprovals = new Map();
     this.power = null;
     this.energy = null;
+    this.lastPowerPoll = 0;
     this.lastEnergyPoll = 0;
     this.lastError = null;
   }
@@ -155,6 +159,7 @@ export class SolarEdge {
       redirect_uri: this.config.redirectUrl,
     });
     this.lastError = null;
+    this.lastPowerPoll = 0;
     this.lastEnergyPoll = 0;
   }
 
@@ -277,9 +282,20 @@ export class SolarEdge {
     return this.now() >= sun.sunrise && this.now() <= sun.sunset + marginSeconds;
   }
 
+  /** Seconds between power readings, to spread a day's calls over its daylight: 15 minutes in winter, 19 in June. */
+  getPowerPollSeconds() {
+    const sun = this.getSunTimes();
+    // Without today's sun times, polling goes on all night.
+    const pollingSeconds = this.isDaylight() === null ? 24 * 60 * 60 : sun.sunset - sun.sunrise + AFTER_SUNSET_SECONDS;
+    const energyCalls = Math.ceil(pollingSeconds / ENERGY_POLL_SECONDS);
+    return Math.max(MIN_POWER_POLL_SECONDS, pollingSeconds / (MAX_CALLS_PER_DAY - energyCalls));
+  }
+
   /** Read what is due. Never throws: a failure is logged and shown on /debug/solaredge. */
   async poll() {
-    if (!this.isApproved() || (this.power && this.energy && this.isDaylight(AFTER_SUNSET_SECONDS) === false)) return;
+    if (!this.isApproved() || this.now() - this.lastPowerPoll < this.getPowerPollSeconds()) return;
+    if (this.power && this.energy && this.isDaylight(AFTER_SUNSET_SECONDS) === false) return;
+    this.lastPowerPoll = this.now();
     try {
       await this.pollPower();
       if (this.now() - this.lastEnergyPoll >= ENERGY_POLL_SECONDS) await this.pollEnergy();

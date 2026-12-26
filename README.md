@@ -226,7 +226,9 @@ NWS covers the US only.
 ## Solar (Bluebird Village)
 
 `/api/v1/solar/bluebird` gives the array's power now and energy this month (`src/SolarEdge.js`). A value that
-isn't known is `null`. SolarEdge is read every 30 minutes in daylight, which fits its free plan. To set it up:
+isn't known is `null`. In daylight, power is read every 15 minutes, or up to 19 in summer to stay inside the free
+plan's 2,000 calls a month, and energy every 3 hours. SolarEdge's power is a 15-minute average that arrives 15 to
+30 minutes late, so a passing cloud shows late and smoothed. To set it up:
 
 1. As the site owner, create an application at https://developer.solaredge.com with the Monitoring API, Site
    Access and the `SITE_DATA` scope. Its redirect URL must equal `SOLAREDGE_REDIRECT_URL` exactly.

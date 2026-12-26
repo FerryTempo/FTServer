@@ -144,6 +144,7 @@ describe('SolarEdge', () => {
     expect(solar.lastError).toMatch('503');
     expect(solar.getReadings().currentPowerWatts).toBe(9000);
     fake.status = 200;
+    now += 15 * 60;
     await solar.poll();
     expect(solar.lastError).toBeNull();
   });
@@ -187,19 +188,51 @@ describe('SolarEdge', () => {
     expect(solar.isApproved()).toBe(true);
   });
 
-  test('stays inside the free plan on the longest day', async () => {
-    sun = {sunrise: epoch('2027-06-21T05:58-06:00'), sunset: epoch('2027-06-21T21:23-06:00')};
-    now = epoch('2027-06-21T00:00-06:00');
+  /** Run the minute check for a day, and return the calls made and the longest daytime gap between power readings. */
+  const runDay = async (solar, midnight) => {
+    const before = fake.count('power') + fake.count('energy');
+    const powerTimes = [];
+    for (now = midnight; now < midnight + (24 * 60 * 60); now += 60) {
+      const count = fake.count('power');
+      await solar.poll();
+      if (fake.count('power') > count) powerTimes.push(now);
+    }
+    const gaps = powerTimes.slice(1).map((time, i) => time - powerTimes[i]);
+    return {calls: fake.count('power') + fake.count('energy') - before, longestGap: Math.max(...gaps)};
+  };
+
+  test('reads power every 15 minutes in winter', async () => {
     const solar = await createApproved();
     await solar.poll();
-    const before = fake.count('power') + fake.count('energy');
-    for (let i = 0; i < 48; i++) {
-      now += 30 * 60;
-      await solar.poll();
-    }
-    const perDay = fake.count('power') + fake.count('energy') - before;
-    expect(perDay * 31).toBeLessThan(2000);
-    expect(perDay).toBeGreaterThan(40);
+    const {calls, longestGap} = await runDay(solar, epoch('2026-12-28T00:00-07:00'));
+    expect(longestGap).toBe(15 * 60);
+    expect(calls * 31).toBeLessThan(1900);
+  });
+
+  test('stays inside the free plan on the longest day', async () => {
+    sun = {sunrise: epoch('2027-06-21T05:58-06:00'), sunset: epoch('2027-06-21T21:23-06:00')};
+    now = epoch('2027-06-20T21:00-06:00');
+    const solar = await createApproved();
+    await solar.poll();
+    const {calls, longestGap} = await runDay(solar, epoch('2027-06-21T00:00-06:00'));
+    expect(calls * 31).toBeLessThan(1900);
+    expect(longestGap).toBeLessThanOrEqual(20 * 60);
+  });
+
+  test('stays inside the free plan when the sun times are unknown', async () => {
+    sun = null;
+    const solar = await createApproved();
+    const {calls} = await runDay(solar, epoch('2026-12-28T00:00-07:00'));
+    expect(calls * 31).toBeLessThan(1900);
+  });
+
+  test('waits for the next reading after a failure', async () => {
+    const solar = await createApproved();
+    fake.status = 429;
+    await solar.poll();
+    now += 60;
+    await solar.poll();
+    expect(fake.count('power')).toBe(1);
   });
 
   test('refuses an approval it did not start', async () => {

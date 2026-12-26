@@ -17,16 +17,16 @@ html(lang='en')
     body(class="container")
         header
             h1 Ferry Tempo Server v#{version} (#[a(href="https://github.com/FerryTempo/FTServer") github])
-            h2 OpenWeather Debug Event Log
-        p Each row represents an event where OpenWeather data was fetched and processed into weather data. This table is sorted by date, newest first, and only shows events within the last hour.
+            h2 Weather Debug Event Log
+        p Each row is one update of the cities' weather, with the source of each reading and what failed. Newest first, for the last hour. Based on data from the National Weather Service, NOAA, AirNow (preliminary readings from state and local agencies) and #[a(href="https://www.met.no/") MET Norway] (#[a(href="https://creativecommons.org/licenses/by/4.0/") CC BY 4.0]).
         form(action="/export", method="get") 
             button(type="submit", href="/export") Download 
         table(class="striped")
             thead
                 tr
                     th(width="15%") Update Datetime
-                    th Vessel Data
-                    th Ferry Tempo Data
+                    th Sources
+                    th Weather Data
             tbody(id="events")
                 each event in events
                     tr
@@ -37,7 +37,7 @@ html(lang='en')
                             details
                                 summary Show data
                                 pre 
-                                    = JSON.stringify(JSON.parse(event.openWeather), null, 4)
+                                    = JSON.stringify(JSON.parse(event.sources), null, 4)
                         td
                             details
                                 summary Show data

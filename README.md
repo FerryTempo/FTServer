@@ -223,6 +223,29 @@ forecast, else the grid value covering now) with the day's high and low, from th
 the route data. Each place is fetched from NWS at most every 10 minutes (`src/environment/Weather.js`).
 NWS covers the US only.
 
+## City weather (Bluebird)
+
+`/api/v1/weather/:city` gives the weather, air quality, sun and moon for each city in `data/CityLocations.js`
+(`src/weather/CityWeather.js`). A value that isn't known is `null`. `/api/v1/sun-times/:city` has the same sunrise
+and sunset, for the FerryClocks. Each reading has its sources in order. A later one is only asked when the ones before
+it fail or answer with something impossible; readings are never averaged.
+
+| Reading | Sources, in order | Asked at most every |
+|---|---|---|
+| Temperature, conditions, rain, snow | weather.gov, MET Norway, OpenWeather | 30 min |
+| Pressure and its trend | the airport's report on weather.gov, MET Norway, OpenWeather | 10 min |
+| Visibility | NOAA's HRRR model | hour |
+| Air quality | the city's AirNow monitor, OpenWeather | hour |
+| UV | MET Norway, OpenWeather; 0 at night | 30 min |
+| Sun, moon, solstice, equinox | calculated on the server, once a day | never |
+
+MET Norway and OpenWeather are asked at most every 30 and 10 minutes. Only OpenWeather needs a key
+(`OPENWEATHER_KEY`); without one it is skipped. `/debug/weather` shows where each reading came from and what failed.
+
+Credits: air quality from the Idaho Department of Environmental Quality, the Washington Department of Ecology and the EPA
+AirNow program; these readings are preliminary. Backup weather and UV based on data from
+[MET Norway](https://www.met.no/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
 ## Solar (Bluebird Village)
 
 `/api/v1/solar/bluebird` gives the array's power now and energy this month (`src/SolarEdge.js`). A value that

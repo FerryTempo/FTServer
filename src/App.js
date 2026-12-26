@@ -89,6 +89,7 @@ import { startTimetableRefresh } from './systems/TimetableRefresh.js';
 import { environmentHandler, prewarmEnvironment } from './environment/EnvironmentData.js';
 import { getTemperature } from './environment/Weather.js';
 import DebugSnapshots, { SNAPSHOT_PARTS, sendGzippedJson } from './DebugSnapshots.js';
+import DepartureLog from './DepartureLog.js';
 import {
   errorHandler,
   healthHandler,
@@ -132,6 +133,8 @@ const routeAlertEvaluator = new RouteAlertEvaluator(routeAlertStore, pushClients
 // few, gzipped, for /debug). {saveDate, ferryTempoData}; null until the first WSDOT poll completes.
 let latestSnapshot = null;
 const debugSnapshots = new DebugSnapshots();
+// For investigation only: when each WSF departure reached us, for /debug/departures.
+const departureLog = new DepartureLog({logger});
 // One vessel poll at a time: overlapping polls could finish out of order and process older data last.
 let vesselFetchInFlight = false;
 let latestAisData = null;
@@ -663,6 +666,11 @@ app.get('/debug/snapshot/:id/:part', (request, response) => {
     return;
   }
   sendGzippedJson(request, response, snapshot.gzipped);
+});
+
+// When each recent WSF departure reached us, as JSON, newest first (src/DepartureLog.js).
+app.get('/debug/departures', (request, response) => {
+  response.json(departureLog.list());
 });
 
 // Debug route for debugging and user-friendly routing.
@@ -1410,6 +1418,7 @@ const fetchAndProcessData = () => {
   vesselFetchInFlight = true;
   fetchVesselData()
       .then((vesselData) => {
+        const receivedAt = getCurrentEpochSeconds();
         gen1Progress.update(vesselData); // Share the existing WSDOT feed.
         updateSailingAnomalies(vesselData);
         const ferryTempoData = FerryTempo.processFerryData(
@@ -1432,6 +1441,8 @@ const fetchAndProcessData = () => {
             .catch((error) => logger.error(`Route alert evaluation failed: ${error.message}`));
 
         latestSnapshot = {saveDate: Math.floor(Date.now() / 1000), ferryTempoData};
+
+        departureLog.record(vesselData, ferryTempoData, receivedAt);
 
         // Keep a gzipped copy for /debug (only the last debugEventLimit are kept).
         debugSnapshots.add(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));

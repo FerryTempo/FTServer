@@ -68,6 +68,9 @@ minute for an hour.
 
 ## Device dashboard
 
+`/debug/departures` lists the last 1,000 WSF departures as JSON, for tracing a late "departed": when WSF first reported
+each one, when we received it and when our data showed it (`src/DepartureLog.js`; saved under `STATE_DIR`).
+
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's
 approximate location (usually the city) from its IP address, set `GEOIP_ENABLED=true`. The server
 then downloads the free [DB-IP](https://db-ip.com) "IP to City Lite" database (about 60 MB to

@@ -1,13 +1,14 @@
 
+// US EPA AQI breakpoints. PM in μg/m3, CO in ppm, the other gases in ppb.
 export default {
+ // Since May 2024: https://www.law.cornell.edu/cfr/text/40/appendix-G_to_part_58
  "pm2_5" : [
-    { C_low: 0.0, C_high: 12.0, I_low: 0, I_high: 50 },
-    { C_low: 12.1, C_high: 35.4, I_low: 51, I_high: 100 },
+    { C_low: 0.0, C_high: 9.0, I_low: 0, I_high: 50 },
+    { C_low: 9.1, C_high: 35.4, I_low: 51, I_high: 100 },
     { C_low: 35.5, C_high: 55.4, I_low: 101, I_high: 150 },
-    { C_low: 55.5, C_high: 150.4, I_low: 151, I_high: 200 },
-    { C_low: 150.5, C_high: 250.4, I_low: 201, I_high: 300 },
-    { C_low: 250.5, C_high: 350.4, I_low: 301, I_high: 400 },
-    { C_low: 350.5, C_high: 500.4, I_low: 401, I_high: 500 },
+    { C_low: 55.5, C_high: 125.4, I_low: 151, I_high: 200 },
+    { C_low: 125.5, C_high: 225.4, I_low: 201, I_high: 300 },
+    { C_low: 225.5, C_high: 325.4, I_low: 301, I_high: 500 },
   ],
   "pm10" : [
     { C_low: 0, C_high: 54, I_low: 0, I_high: 50 },

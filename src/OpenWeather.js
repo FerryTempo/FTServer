@@ -12,7 +12,7 @@ import Logger from './Logger.js';
 import { isSolstice, isEquinox } from './Utils.js';
 import aqiBreakpoints from '../data/AQIBreakpoints.js';
 
-// A hung request must not stay open: the fetch repeats every 10 minutes.
+// A hung request must not stay open: the fetch can repeat every 10 minutes.
 const OPENWEATHER_TIMEOUT_MS = 15000;
 
 const logger = new Logger();
@@ -43,11 +43,12 @@ async function fetchJson(url) {
  * the weather data and one for the air quality data. A city whose weather can't be fetched is left out, so it doesn't
  * hold back the others. Without air quality data, a city's weather is still returned.
  * @param {Function} fetchJsonFn - (url) => JSON (tests).
+ * @param {object[]} cities - The cities to fetch.
  * @return {Promise<object[]>} The cities that were fetched.
  */
-export const getOpenWeatherData = async function(fetchJsonFn = fetchJson) {
+export const getOpenWeatherData = async function(fetchJsonFn = fetchJson, cities = cityLocations) {
   const responses = await Promise.all(
-    cityLocations.map(async (city) => {
+    cities.map(async (city) => {
       const query = `lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`;
       const [weather, airQuality] = await Promise.allSettled([
         fetchJsonFn(`https://api.openweathermap.org/data/3.0/onecall?exclude=minutely,alerts&units=imperial&${query}`),

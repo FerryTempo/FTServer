@@ -49,7 +49,7 @@ import {
   getTimeFromEpochSeconds,
   getCurrentEpochSeconds,
 } from './Utils.js';
-import { getOpenWeatherData, processOpenWeatherData } from './OpenWeather.js';
+import CityWeather, { UPDATE_SECONDS as WEATHER_UPDATE_SECONDS } from './weather/CityWeather.js';
 import validator from 'validator';  // for validating input
 import NotificationStore from './notifications/NotificationStore.js';
 import { startStatePersistence } from './StatePersistence.js';
@@ -349,7 +349,7 @@ db.exec(`
   CREATE TABLE WeatherData (
     id INTEGER PRIMARY KEY,
     saveDate INTEGER,
-    openWeather JSON,
+    sources JSON,
     weatherData JSON
   )
 `);
@@ -682,14 +682,14 @@ app.get('/debug/weather', (request, response) => {
   const select = db.prepare(`
     SELECT 
       saveDate,
-      openWeather,
+      sources,
       weatherData 
     FROM WeatherData
     ORDER BY id DESC`);
   const events = select.all();
 
   const sanitizedVersion = validator.escape(appVersion);
-  response.render('owdebug', { events, version: sanitizedVersion });
+  response.render('weather', { events, version: sanitizedVersion });
 });
 
 // Debug route for update-check requests and per-device summaries.
@@ -1695,48 +1695,25 @@ if ((ais_key == undefined) || (ais_key == 'undefined') || (ais_key == null)) {
 }
 
 
-// Retrieve the Open Weather API key. Unlike the WSDOT key, we continue but do not pull that data.
-const weatherKey = `${process.env.OPENWEATHER_KEY}`;
-if ((weatherKey == undefined) || (weatherKey == 'undefined') || (weatherKey == null)) {
-  logger.error('OPEN WEATHER API key is not defined. Make sure you have OPENWEATHER_KEY defined in your .env file.');
-} else {
-  // Start the data processing loop for weather data, which runs every 5 minutes.
-  const fetchWeatherData = () => {
-    getOpenWeatherData()
-        .then((openWeather) => {
-          const freshData = processOpenWeatherData(openWeather);
-          if (Object.keys(freshData).length === 0) {
-            throw new Error('no city could be updated');
-          }
-          // A city that failed this time keeps its last weather. Its own "timestamp" shows how old that is.
-          const previous = db.prepare('SELECT weatherData FROM WeatherData ORDER BY rowid DESC LIMIT 1').get();
-          const weatherData = {...(previous ? JSON.parse(previous.weatherData) : {}), ...freshData};
-          const insert = db.prepare(`
-            INSERT INTO WeatherData (
-              saveDate,
-              openWeather,
-              weatherData
-            ) VALUES (
-              unixepoch(),
-              json(?),
-              json(?)
-            )
-          `);
-          insert.run(JSON.stringify(openWeather), JSON.stringify(weatherData));
+// The cities' weather, sun and moon (src/weather/CityWeather.js). OPENWEATHER_KEY is optional: it adds a last resort.
+const cityWeather = new CityWeather();
+const insertWeather = db.prepare(`
+  INSERT INTO WeatherData (saveDate, sources, weatherData) VALUES (unixepoch(), json(?), json(?))
+`);
+const updateWeather = async () => {
+  try {
+    const {weatherData, sources} = await cityWeather.update();
+    insertWeather.run(JSON.stringify(sources), JSON.stringify(weatherData));
 
-          // Purge any data beyond the expiration limit.
-          db.exec(`
-              DELETE from WeatherData
-              WHERE saveDate <= unixepoch('now', '-60 minutes')
-          `);
-        })
-        .catch((error) => {
-          logger.error(`Weather data fetch error: ${error}`)
-          logger.error(`${error.stack}`)
-      });
-  };
-
-  logger.info(`Fetching weather data every 10 minutes.`); // 10 min is the update frequency from OpenWeather
-  fetchWeatherData();
-  setInterval(fetchWeatherData, 600000);
-}
+    // Purge any data beyond the expiration limit.
+    db.exec(`
+        DELETE from WeatherData
+        WHERE saveDate <= unixepoch('now', '-60 minutes')
+    `);
+  } catch (error) {
+    logger.error(`Weather update error: ${error.stack}`);
+  }
+};
+logger.info(`Updating weather data every ${WEATHER_UPDATE_SECONDS / 60} minutes.`);
+updateWeather();
+setInterval(updateWeather, WEATHER_UPDATE_SECONDS * 1000);

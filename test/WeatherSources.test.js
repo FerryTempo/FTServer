@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { estimateSnowDepth } from '../src/weather/Conditions.js';
 import AirNow, { parseHourlyFile } from '../src/weather/AirNow.js';
 import Hrrr from '../src/weather/Hrrr.js';
 import MetNorway from '../src/weather/MetNorway.js';
@@ -44,7 +45,7 @@ describe('weather.gov', () => {
     skyCover: {values: [interval(5)]},
     weather: {values: [interval([{weather: null, coverage: null}])]},
     quantitativePrecipitation: {values: [interval(50.8)]},
-    snowfallAmount: {values: [interval(0)]},
+    snowfallAmount: {values: [interval(203.2)]},
     ...overrides,
   });
   const source = (grid, observations = []) => new WeatherGov(async (url) => {
@@ -60,10 +61,15 @@ describe('weather.gov', () => {
 
   test('converts the current hour and adds up the next 24', async () => {
     const reading = await source(makeGrid()).getConditions(ketchum, now);
-    expect(reading).toMatchObject({temp: 14, feels_like: 5, humidity: 80, condition: 1, cloudCover: 5, snowIn24: false});
+    expect(reading).toMatchObject({temp: 14, feels_like: 5, humidity: 80, condition: 1, cloudCover: 5, snowIn24: true});
     expect(reading.wind_speed).toBeCloseTo(10);
-    // Half of a 48 hour amount of 2 inches.
-    expect(reading.precipitation).toBeCloseTo(1);
+    // Half of a 48 hour amount of 8 inches.
+    expect(reading.snowfall).toBeCloseTo(4);
+  });
+
+  test('reads rain as no snowfall', async () => {
+    const reading = await source(makeGrid({snowfallAmount: {values: [interval(0)]}})).getConditions(ketchum, now);
+    expect(reading).toMatchObject({snowfall: 0, snowIn24: false});
   });
 
   test('reads the sky and the weather', async () => {
@@ -81,7 +87,7 @@ describe('weather.gov', () => {
     await expect(read({updateTime: iso(NOW - (30 * HOUR))})).rejects.toThrow('forecast is from');
     await expect(read({updateTime: undefined})).rejects.toThrow('forecast is from');
     await expect(read({temperature: {values: []}})).rejects.toThrow('incomplete');
-    await expect(read({quantitativePrecipitation: {values: [interval(1, 12)]}})).rejects.toThrow('incomplete');
+    await expect(read({snowfallAmount: {values: [interval(1, 12)]}})).rejects.toThrow('incomplete');
   });
 
   test('gives the airport pressure and its 3 hour trend, skipping empty reports', async () => {
@@ -97,6 +103,10 @@ describe('weather.gov', () => {
     await expect(source(makeGrid(), reports).getPressure(ketchum, NOW)).rejects.toThrow('No recent pressure');
     await expect(source(makeGrid(), [report(1, 102100)]).getPressure(ketchum, NOW)).rejects.toThrow('3 hours earlier');
   });
+});
+
+test('estimates deeper snow from the same water when it is colder', () => {
+  expect([-10, -3, -1, 0, 2].map((celsius) => estimateSnowDepth(1, celsius))).toEqual([13, 10, 10, 7, 7]);
 });
 
 describe('MET Norway', () => {
@@ -117,10 +127,16 @@ describe('MET Norway', () => {
     const source = new MetNorway(async () => answer(makeSeries((index) => index === 5 ? 'lightsleet' : 'fair_night')));
     const reading = await source.getConditions(ketchum, NOW);
     expect(reading).toMatchObject({temp: 14, condition: 2, snowIn24: true, cloudCover: 40});
-    expect(reading.precipitation).toBeCloseTo(0.24);
+    // One hour of 0.01 inch of water at -10 °C.
+    expect(reading.snowfall).toBeCloseTo(0.13);
     const {pressure, pressureTrend} = await source.getPressure(ketchum, NOW);
     expect(pressure).toBeCloseTo(30.12, 2);
     expect(pressureTrend).toBe(-1);
+  });
+
+  test('reads rain as no snowfall', async () => {
+    const reading = await new MetNorway(async () => answer(makeSeries(() => 'heavyrain'))).getConditions(ketchum, NOW);
+    expect(reading).toMatchObject({snowfall: 0, snowIn24: false, condition: 5});
   });
 
   test('waits until its answer expires, then asks only for changes', async () => {

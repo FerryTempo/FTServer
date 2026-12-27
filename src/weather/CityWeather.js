@@ -27,7 +27,7 @@ const BLUEBIRD_VISIBILITY_MILES = 6;
 // The range each value can have. Anything else means the source is broken.
 const PLAUSIBLE = {
   temp: [-60, 130],
-  precipitation: [0, 30],
+  snowfall: [0, 80],
   pressure: [27, 32],
   visibility: [0, 100],
   aqi: [0, 500],
@@ -134,7 +134,7 @@ export default class CityWeather {
         ['OpenWeather', async () => {
           const {temp, feels_like, humidity, wind_speed, condition, forecast} = await this.getOpenWeather(city, now);
           return {temp, feels_like, humidity, wind_speed, condition,
-            precipitation: Number(forecast.precipitation), snowIn24: forecast.snowIn24};
+            snowfall: Number(forecast.precipitation), snowIn24: forecast.snowIn24};
         }],
       ]),
       this.firstUsable(label('pressure'), [
@@ -185,7 +185,8 @@ export default class CityWeather {
           bluebird: reading.condition === CONDITION.CLEAR && miles > BLUEBIRD_VISIBILITY_MILES,
           forecast: {
             snowIn24: reading.snowIn24 ?? false,
-            precipitation: toText(reading.precipitation),
+            // Bluebird's precipitation dial shows snow: inches of new snow in the next 24 hours. Rain counts as 0.
+            precipitation: toText(reading.snowfall),
             pressureTrend: pressure.reading?.pressureTrend ?? 0,
           },
           aqi: aqi.reading?.aqi ?? null,

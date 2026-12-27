@@ -88,9 +88,8 @@ export default class WeatherGov {
 
     const cloudCover = valueAt(grid.skyCover, now);
     const temperature = valueAt(grid.temperature, now);
-    const precipitation = next24Hours(grid.quantitativePrecipitation, now);
     const snowfall = next24Hours(grid.snowfallAmount, now);
-    if ([cloudCover, temperature, precipitation, snowfall].includes(null)) {
+    if ([cloudCover, temperature, snowfall].includes(null)) {
       throw new Error('weather.gov forecast is incomplete');
     }
     const feelsLike = valueAt(grid.apparentTemperature, now);
@@ -102,7 +101,7 @@ export default class WeatherGov {
       wind_speed: windSpeed === null ? null : windSpeed / KM_PER_MILE,
       condition: currentCondition(grid, now),
       cloudCover,
-      precipitation: precipitation / MM_PER_INCH,
+      snowfall: snowfall / MM_PER_INCH,
       snowIn24: snowfall > 0,
     };
   }

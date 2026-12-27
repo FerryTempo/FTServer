@@ -7,7 +7,7 @@ const NIGHT = Date.UTC(2026, 11, 26, 5) / 1000;
 const ketchum = cities.find(({cityName}) => cityName === 'ketchum');
 
 const conditions = (temp, overrides = {}) => ({temp, feels_like: temp, humidity: 80, wind_speed: 2, condition: 1,
-  cloudCover: 0, precipitation: 0.25, snowIn24: true, ...overrides});
+  cloudCover: 0, snowfall: 4, snowIn24: true, ...overrides});
 const down = async () => {
   throw new Error('down');
 };
@@ -59,7 +59,7 @@ describe('CityWeather', () => {
       weather: {
         temp: 17, feels_like: 17, humidity: 80, pressure: '30.15', uvi: 1.5, visibility: '21.70', wind_speed: 2,
         condition: 1, bluebird: true, aqi: 48,
-        forecast: {snowIn24: true, precipitation: '0.25', pressureTrend: 1},
+        forecast: {snowIn24: true, precipitation: '4.00', pressureTrend: 1},
       },
     });
   });

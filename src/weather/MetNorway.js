@@ -5,7 +5,9 @@
  */
 import { request } from './Http.js';
 import SourceCache from './SourceCache.js';
-import { CONDITION, INHG_PER_HPA, MM_PER_INCH, celsiusToFahrenheit, cloudCondition } from './Conditions.js';
+import {
+  CONDITION, INHG_PER_HPA, MM_PER_INCH, celsiusToFahrenheit, cloudCondition, estimateSnowDepth,
+} from './Conditions.js';
 
 const HOUR = 3600;
 const MPH_PER_MPS = 2.236936;
@@ -53,10 +55,13 @@ export default class MetNorway {
   async getConditions(city, now) {
     const hours = await this.getHours(city, now);
     const {details} = hours[0].instant;
-    const symbols = hours.slice(0, 24).map((hour) => hour.next_1_hours.summary.symbol_code);
-    const match = SYMBOL_CONDITIONS.find(([pattern]) => pattern.test(symbols[0]));
-    const millimeters = hours.slice(0, 24)
-        .reduce((sum, hour) => sum + hour.next_1_hours.details.precipitation_amount, 0);
+    const symbol = hours[0].next_1_hours.summary.symbol_code;
+    const match = SYMBOL_CONDITIONS.find(([pattern]) => pattern.test(symbol));
+    // The amounts are melted water, whatever falls. Only the hours with snow or sleet count.
+    const snowfall = hours.slice(0, 24)
+        .filter((hour) => /snow|sleet/.test(hour.next_1_hours.summary.symbol_code))
+        .reduce((sum, hour) => sum + estimateSnowDepth(hour.next_1_hours.details.precipitation_amount,
+            hour.instant.details.air_temperature), 0);
     return {
       temp: celsiusToFahrenheit(details.air_temperature),
       feels_like: Number.isFinite(details.apparent_air_temperature) ?
@@ -65,8 +70,8 @@ export default class MetNorway {
       wind_speed: details.wind_speed * MPH_PER_MPS,
       condition: match ? match[1] : cloudCondition(details.cloud_area_fraction),
       cloudCover: details.cloud_area_fraction,
-      precipitation: millimeters / MM_PER_INCH,
-      snowIn24: symbols.some((symbol) => /snow|sleet/.test(symbol)),
+      snowfall: snowfall / MM_PER_INCH,
+      snowIn24: snowfall > 0,
     };
   }
 

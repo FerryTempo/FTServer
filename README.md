@@ -232,12 +232,17 @@ it fail or answer with something impossible; readings are never averaged.
 
 | Reading | Sources, in order | Asked at most every |
 |---|---|---|
-| Temperature, conditions, rain, snow | weather.gov, MET Norway, OpenWeather | 30 min |
+| Temperature, conditions, snowfall | weather.gov, MET Norway, OpenWeather | 30 min |
 | Pressure and its trend | the airport's report on weather.gov, MET Norway, OpenWeather | 10 min |
 | Visibility | NOAA's HRRR model | hour |
 | Air quality | the city's AirNow monitor, OpenWeather | hour |
 | UV | MET Norway, OpenWeather; 0 at night | 30 min |
 | Sun, moon, solstice, equinox | calculated on the server, once a day | never |
+
+`forecast.precipitation` is the snow expected in the next 24 hours, in inches of depth, because that is what Bluebird's
+precipitation dial shows. Rain counts as 0. weather.gov forecasts the depth. MET Norway and OpenWeather only give melted
+water, so there it is estimated from the temperature of each hour with snow (`estimateSnowDepth` in
+`src/weather/Conditions.js`): 13 times the water below -3 °C, 10 times up to 0 °C and 7 times above.
 
 MET Norway and OpenWeather are asked at most every 30 and 10 minutes. Only OpenWeather needs a key
 (`OPENWEATHER_KEY`); without one it is skipped. `/debug/weather` shows where each reading came from and what failed.

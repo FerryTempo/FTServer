@@ -73,6 +73,14 @@ describe('processOpenWeatherData', () => {
     expect(ketchum.weather.pressure).toBe('30.12');
   });
 
+  test('gives snowfall as depth and leaves out rain', () => {
+    const city = makeCity('ketchum');
+    city.hourly[0] = {...city.hourly[0], temp: 20, snow: {'1h': 2.54}};
+    city.hourly[1] = {...city.hourly[1], temp: 30, snow: {'1h': 2.54}};
+    city.hourly[2] = {...city.hourly[2], temp: 40, rain: {'1h': 25.4}};
+    expect(processOpenWeatherData([city]).ketchum.weather.forecast.precipitation).toBe('2.30');
+  });
+
   test('a city that cannot be processed does not hold back the others', () => {
     const broken = {...makeCity('bainbridge'), hourly: undefined};
     expect(Object.keys(processOpenWeatherData([broken, makeCity('ketchum')]))).toEqual(['ketchum']);

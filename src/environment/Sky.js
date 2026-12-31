@@ -85,6 +85,24 @@ function crossings(start, body, lat, lon) {
   return [rise, set];
 }
 
+/**
+ * A day's sun and moon times in epoch seconds. A time is null on a day without it, which happens to the moon.
+ * @param {number} dayStart - Local midnight in epoch seconds.
+ * @param {number} latitude - Latitude.
+ * @param {number} longitude - Longitude.
+ * @return {object} {sunrise, sunset, moonrise, moonset}.
+ */
+export function getSunAndMoonTimes(dayStart, latitude, longitude) {
+  const [sunrise, sunset] = crossings(dayStart, 'sun', latitude, longitude);
+  const [moonrise, moonset] = crossings(dayStart, 'moon', latitude, longitude);
+  return {sunrise, sunset, moonrise, moonset};
+}
+
+/** The moon's phase from 0 (new) through 0.5 (full) to 1 (new again). */
+export function getMoonPhase(ts) {
+  return sunMoon(ts).elongation / 360;
+}
+
 function pyRound(value) {
   const floor = Math.floor(value);
   const fraction = value - floor;

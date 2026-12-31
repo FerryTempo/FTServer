@@ -11,8 +11,9 @@ import cityLocations from '../data/CityLocations.js';
 import Logger from './Logger.js';
 import { isSolstice, isEquinox } from './Utils.js';
 import aqiBreakpoints from '../data/AQIBreakpoints.js';
+import { estimateSnowDepth } from './weather/Conditions.js';
 
-// A hung request must not stay open: the fetch repeats every 10 minutes.
+// A hung request must not stay open: the fetch can repeat every 10 minutes.
 const OPENWEATHER_TIMEOUT_MS = 15000;
 
 const logger = new Logger();
@@ -43,11 +44,12 @@ async function fetchJson(url) {
  * the weather data and one for the air quality data. A city whose weather can't be fetched is left out, so it doesn't
  * hold back the others. Without air quality data, a city's weather is still returned.
  * @param {Function} fetchJsonFn - (url) => JSON (tests).
+ * @param {object[]} cities - The cities to fetch.
  * @return {Promise<object[]>} The cities that were fetched.
  */
-export const getOpenWeatherData = async function(fetchJsonFn = fetchJson) {
+export const getOpenWeatherData = async function(fetchJsonFn = fetchJson, cities = cityLocations) {
   const responses = await Promise.all(
-    cityLocations.map(async (city) => {
+    cities.map(async (city) => {
       const query = `lat=${city.latitude}&lon=${city.longitude}&appid=${process.env.OPENWEATHER_KEY}`;
       const [weather, airQuality] = await Promise.allSettled([
         fetchJsonFn(`https://api.openweathermap.org/data/3.0/onecall?exclude=minutely,alerts&units=imperial&${query}`),
@@ -212,20 +214,21 @@ function processCity(city) {
       'aqi': computeUSAQI(city.airQuality?.list?.[0]?.components),
     },
   };
-  // process hourly data, for the first 24 hours, looking for snow and summing percipitation
+  // process hourly data, for the first 24 hours, looking for snow and summing its depth
   let snow = false;
-  let precipitation = 0;
+  let snowfall = 0;
   for (let i = 0; i < 24; i++) {
     // any instance of snow in the upcoming 24 hours will be flagged as snow
     if (snow == false && city.hourly[i].weather[0].id >= 600 && city.hourly[i].weather[0].id < 700) {
       snow = true;
     }
-    // need to sum both rain and snow, which may not be present if not available in the feed
-    precipitation += city.hourly[i].rain ? city.hourly[i].rain['1h'] : 0;
-    precipitation += city.hourly[i].snow ? city.hourly[i].snow['1h'] : 0;
+    // OpenWeather gives snow as melted water, and leaves it out of an hour without any
+    if (city.hourly[i].snow) {
+      snowfall += estimateSnowDepth(city.hourly[i].snow['1h'], (city.hourly[i].temp - 32) * 5 / 9);
+    }
   }
   weather.weather.forecast.snowIn24 = snow;
-  weather.weather.forecast.precipitation = (precipitation * mm_to_inches).toFixed(2);
+  weather.weather.forecast.precipitation = (snowfall * mm_to_inches).toFixed(2);
 
   // look at the next six hours to determine if the pressure is trending upward or downward
   let pressureTrend = 0;

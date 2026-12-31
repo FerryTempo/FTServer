@@ -24,15 +24,15 @@ export const serviceChanges = [
     text: 'Until further notice, due to mechanical issues. Port Orchard has extra weekday sailings.',
     source: footFerry,
     watch: 'All Annapolis Ferry sailings are canceled until further notice',
-    checked: '2026-12-01',
-    recheck: '2026-12-07',
+    checked: '2026-12-28',
+    recheck: '2027-01-11',
   },
   {
     id: 'port-orchard-temporary-weekdays',
     routes: ['kf-po'],
     from: '2026-11-02',
     until: null,
-    feedVersion: 'S1000068',
+    feedVersion: 'S1000070',
     // Port Orchard to Bremerton, then Bremerton to Port Orchard (terminals BFF and POR).
     first: 'POR',
     weekdays: [
@@ -79,7 +79,7 @@ export const serviceChanges = [
       'It has no backup boat until further notice.',
     source: footFerry,
     watch: 'Temporary schedule while the Annapolis Ferry is out of service',
-    checked: '2026-12-01',
-    recheck: '2026-12-07',
+    checked: '2026-12-28',
+    recheck: '2027-01-11',
   },
 ];

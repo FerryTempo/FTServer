@@ -71,6 +71,10 @@ minute for an hour.
 `/debug/departures` lists the last 1,000 WSF departures as JSON, for tracing a late "departed": when WSF first reported
 each one, when we received it and when our data showed it (`src/DepartureLog.js`; saved under `STATE_DIR`).
 
+`/debug/wrong-way` lists WSF boats that moved away from the destination we showed, as JSON, for judging whether to
+correct WSF's destination by a boat's movement: each one's `result` is `right`, `falseAlarm`, `missed` or `open`, out of
+`crossings` watched (`src/WrongWayLog.js`; saved under `STATE_DIR`). It changes nothing that's served.
+
 `/debug/devices` counts the devices (by `cid`) requesting route data. To show each device's
 approximate location (usually the city) from its IP address, set `GEOIP_ENABLED=true`. The server
 then downloads the free [DB-IP](https://db-ip.com) "IP to City Lite" database (about 60 MB to

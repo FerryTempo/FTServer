@@ -92,6 +92,7 @@ import { getSolarEdgeConfig, CHECK_SECONDS as SOLAR_CHECK_SECONDS, SolarEdge } f
 import { createSolarEdgeRouter } from './SolarEdgeRoutes.js';
 import DebugSnapshots, { SNAPSHOT_PARTS, sendGzippedJson } from './DebugSnapshots.js';
 import DepartureLog from './DepartureLog.js';
+import WrongWayLog from './WrongWayLog.js';
 import {
   errorHandler,
   healthHandler,
@@ -137,6 +138,9 @@ let latestSnapshot = null;
 const debugSnapshots = new DebugSnapshots();
 // For investigation only: when each WSF departure reached us, for /debug/departures.
 const departureLog = new DepartureLog({logger});
+
+// For investigation only: WSF boats moving away from the destination we show, for /debug/wrong-way.
+const wrongWayLog = new WrongWayLog({logger});
 // One vessel poll at a time: overlapping polls could finish out of order and process older data last.
 let vesselFetchInFlight = false;
 let latestAisData = null;
@@ -683,6 +687,11 @@ app.get('/debug/snapshot/:id/:part', (request, response) => {
 // When each recent WSF departure reached us, as JSON, newest first (src/DepartureLog.js).
 app.get('/debug/departures', (request, response) => {
   response.json(departureLog.list());
+});
+
+// WSF boats moving away from the destination we showed, as JSON, newest first (src/WrongWayLog.js).
+app.get('/debug/wrong-way', (request, response) => {
+  response.json(wrongWayLog.list());
 });
 
 // Debug route for debugging and user-friendly routing.
@@ -1455,6 +1464,7 @@ const fetchAndProcessData = () => {
         latestSnapshot = {saveDate: Math.floor(Date.now() / 1000), ferryTempoData};
 
         departureLog.record(vesselData, ferryTempoData, receivedAt);
+        wrongWayLog.record(ferryTempoData, receivedAt);
 
         // Keep a gzipped copy for /debug (only the last debugEventLimit are kept).
         debugSnapshots.add(latestSnapshot.saveDate, JSON.stringify(allVesselData), JSON.stringify(ferryTempoData));

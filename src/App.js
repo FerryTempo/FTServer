@@ -80,7 +80,7 @@ import {
 } from './systems/SystemVessels.js';
 import { activeAlertsByRoute, fetchAlerts, fetchVehiclePositions } from './systems/GtfsRealtime.js';
 import { fetchKCWTFeed } from './systems/KCWTFeed.js';
-import { fetchKitsapPositions, fetchKitsapTripUpdates, KITSAP_ALERTS_URL } from './systems/KitsapFeed.js';
+import { fetchKitsapPositions, fetchKitsapTripUpdates, kitsapAlertsByRoute, readKitsapAlerts } from './systems/KitsapFeed.js';
 import { fetchSf511Alerts, fetchSf511Positions } from './systems/SF511.js';
 import { systemFeeds } from './systems/GtfsTimetableBuilder.js';
 import { mergeSystemPass } from './systems/SystemPass.js';
@@ -1597,10 +1597,18 @@ const fetchKitsapTrips = () => {
 };
 fetchKitsapTrips();
 setInterval(fetchKitsapTrips, 30000);
+let kitsapAlertsFailing = false;
 const fetchKitsapAlerts = () => {
-  fetchAlerts(KITSAP_ALERTS_URL)
-      .then((alerts) => updateFeedAlerts('kf', activeAlertsByRoute(alerts, systemFeeds.kf.routes, getCurrentEpochSeconds())))
-      .catch((error) => logger.error(`Kitsap alerts are returning: ${error}`));
+  readKitsapAlerts(getCurrentEpochSeconds())
+      .then(() => {
+        if (kitsapAlertsFailing) logger.info('Kitsap rider alerts are back.');
+        kitsapAlertsFailing = false;
+      })
+      .catch((error) => {
+        if (!kitsapAlertsFailing) logger.error(`Kitsap rider alerts are returning: ${error}`);
+        kitsapAlertsFailing = true;
+      })
+      .finally(() => updateFeedAlerts('kf', kitsapAlertsByRoute(getCurrentEpochSeconds())));
 };
 fetchKitsapAlerts();
 setInterval(fetchKitsapAlerts, metroAlertsFetchInterval);

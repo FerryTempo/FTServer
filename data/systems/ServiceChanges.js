@@ -9,6 +9,7 @@
  *   (one boat), and only while the timetable is `feedVersion`: a newer one is the operator's own.
  * - `title` and `text`: the route alert riders see. `source` is the page; `watch` is text on it that's there
  *   while the change is (checked hourly: the owner is told when it goes, and nothing is lifted by itself).
+ * - `kitsapAlerts`: IDs of Kitsap's own rider alerts (KitsapFeed.js) this one replaces, so riders see one.
  * - `recheck`: when to read it again by. Remove the change when it's over.
  * This file is public.
  */
@@ -29,6 +30,7 @@ export const serviceChanges = [
     text: 'Until further notice, due to mechanical issues. Port Orchard has extra weekday sailings.',
     source: footFerry,
     watch: 'All Annapolis Ferry sailings are canceled until further notice',
+    kitsapAlerts: ['be98370a-c1a3-47da-a653-961cd4a7d7f8'],
     checked: '2026-12-28',
     recheck: '2027-01-11',
   },
@@ -84,6 +86,7 @@ export const serviceChanges = [
       'It has no backup boat until further notice.',
     source: footFerry,
     watch: 'Temporary schedule while the Annapolis Ferry is out of service',
+    kitsapAlerts: ['ab58a683-2300-4398-ae53-8da35828d10e'],
     checked: '2026-12-28',
     recheck: '2027-01-11',
   },
@@ -105,6 +108,7 @@ export const serviceChanges = [
     id: 'kingston-temporary-dock',
     routes: ['kf-ki'],
     from: '2027-01-05',
+    kitsapAlerts: ['528396e8-61d8-4b47-822f-ff584dce1fd1'],
     until: null,
     // The usual timetable without one round trip: every other time is the same.
     cancelledTimes: {P50: ['10:45'], KFF: ['14:30']},

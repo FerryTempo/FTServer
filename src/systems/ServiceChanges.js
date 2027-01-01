@@ -33,9 +33,15 @@ function seconds(time) {
  */
 export function withChanges(routeId, sailingDay, sailings, feedVersion, instant, changes = serviceChanges) {
   let running = sailings;
+  const cancelled = [];
   const weekday = (new Date(`${sailingDay}T12:00:00Z`).getUTCDay() + 6) % 7;
   for (const change of changesOn(routeId, sailingDay, changes)) {
-    if (change.cancelled) return {running: [], cancelled: running};
+    if (change.cancelled) return {running: [], cancelled: [...cancelled, ...running]};
+    if (change.cancelledTimes) {
+      const off = (sailing) => change.cancelledTimes[sailing.from]?.some((time) => instant(seconds(time)) === sailing.departure);
+      cancelled.push(...running.filter(off));
+      running = running.filter((sailing) => !off(sailing));
+    }
     // Not on a day without service (a holiday), nor over a newer timetable.
     if (change.weekdays && weekday < 5 && running.length && change.feedVersion === feedVersion) {
       const terminals = new Set(running.flatMap((sailing) => [sailing.from, sailing.to]));
@@ -49,7 +55,7 @@ export function withChanges(routeId, sailingDay, sailings, feedVersion, instant,
       ]);
     }
   }
-  return {running, cancelled: []};
+  return {running, cancelled};
 }
 
 /** How many checks in a row each change's page was without its text (`missing`) or unreadable (`failed`). */

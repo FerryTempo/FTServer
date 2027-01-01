@@ -133,7 +133,7 @@ describe('Service changes', () => {
     expect(change.routes.length).toBeGreaterThan(0);
     for (const routeId of change.routes) expect(systemRoutes[routeId]).toBeTruthy();
     expect(new Set(change.routes.map((routeId) => systemRoutes[routeId].system)).size).toBe(1);
-    expect([change.cancelled, change.weekdays].filter(Boolean)).toHaveLength(1);
+    expect([change.cancelled, change.cancelledTimes, change.weekdays].filter(Boolean)).toHaveLength(1);
     for (const field of ['from', 'checked', 'recheck']) expect(change[field]).toMatch(date);
     if (change.until !== null) expect(change.until >= change.from).toBe(true);
     expect(change.recheck > change.checked).toBe(true);
@@ -141,6 +141,10 @@ describe('Service changes', () => {
     expect(change.source.name && change.title && change.text).toBeTruthy();
     expect(change.source.url).toMatch(/^https:/);
     expect(change.watch.length).toBeGreaterThan(20);
+    for (const [terminal, times] of Object.entries(change.cancelledTimes || {})) {
+      for (const routeId of change.routes) expect(systemRoutes[routeId].terminals).toContain(terminal);
+      for (const time of times) expect(time).toMatch(/^\d{1,2}:\d\d$/);
+    }
     if (!change.weekdays) return;
     expect(change.feedVersion).toBeTruthy();
     expect(change.routes).toHaveLength(1);

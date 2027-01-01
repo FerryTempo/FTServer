@@ -3,7 +3,8 @@
  * (src/systems/ServiceChanges.js applies them). Each is what the operator's own page says, read on `checked`:
  * never from memory or a news story. Fields:
  * - `routes`, `from` and `until` (sailing days, inclusive; `until` null while there's no end date).
- * - `cancelled: true`: every sailing on the routes. Or `weekdays`: the Monday to Friday timetable that replaces
+ * - `cancelled: true`: every sailing on the routes. Or `cancelledTimes`: only those leaving each terminal at these
+ *   times ({terminal: ['14:30']}); the rest keep their trips, which the live feed names. Or `weekdays`: the Monday to Friday timetable that replaces
  *   the route's on days it runs, as rows of [departs its first terminal, arrives, departs the second, arrives]
  *   (one boat), and only while the timetable is `feedVersion`: a newer one is the operator's own.
  * - `title` and `text`: the route alert riders see. `source` is the page; `watch` is text on it that's there
@@ -12,6 +13,10 @@
  * This file is public.
  */
 const footFerry = {name: 'Kitsap Transit', url: 'https://www.kitsaptransit.com/service/foot-ferry'};
+const kingstonFastFerry = {
+  name: 'Kitsap Transit',
+  url: 'https://www.kitsaptransit.com/service/category/ferries/kingston-fast-ferry-temporary-schedule-jan-2027',
+};
 
 export const serviceChanges = [
   {
@@ -81,5 +86,34 @@ export const serviceChanges = [
     watch: 'Temporary schedule while the Annapolis Ferry is out of service',
     checked: '2026-12-28',
     recheck: '2027-01-11',
+  },
+  {
+    id: 'kingston-dock-damage',
+    routes: ['kf-ki'],
+    from: '2026-12-20',
+    until: '2027-01-04',
+    cancelled: true,
+    title: 'No Kingston Fast Ferry until January 5',
+    text: 'A storm damaged the Kingston dock. Service resumes Tuesday, January 5, from the Washington State Ferries ' +
+      'dock in Kingston, on a temporary schedule.',
+    source: kingstonFastFerry,
+    watch: 'will operate an alternate schedule out of Washington State Ferries',
+    checked: '2027-01-01',
+    recheck: '2027-01-04',
+  },
+  {
+    id: 'kingston-temporary-dock',
+    routes: ['kf-ki'],
+    from: '2027-01-05',
+    until: null,
+    // The usual timetable without one round trip: every other time is the same.
+    cancelledTimes: {P50: ['10:45'], KFF: ['14:30']},
+    title: 'Board at the state ferry dock in Kingston',
+    text: 'Until Kitsap Transit\'s dock is repaired. The 10:45 AM from Seattle and 2:30 PM from Kingston are ' +
+      'cancelled. There is no backup boat.',
+    source: kingstonFastFerry,
+    watch: 'will operate an alternate schedule out of Washington State Ferries',
+    checked: '2027-01-01',
+    recheck: '2027-01-08',
   },
 ];

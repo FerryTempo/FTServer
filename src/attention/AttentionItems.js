@@ -7,6 +7,7 @@ import {maintenanceTasks} from '../../data/MaintenanceTasks.js';
 import {serviceChanges} from '../../data/systems/ServiceChanges.js';
 import {systemFares} from '../../data/systems/SystemFares.js';
 import {systemNames, systemRoutes} from '../../data/systems/SystemRoutes.js';
+import {kitsapAlertState, uncoveredAlerts} from '../systems/KitsapFeed.js';
 import {watchState} from '../systems/ServiceChanges.js';
 import {faresThatDiffer} from '../systems/SystemFares.js';
 import {
@@ -27,6 +28,8 @@ const FAILURES_BEFORE_ITEM = 2;
 // Checks in a row (hourly) without a service change's text, or without its page.
 const MISSING_CHECKS = 2;
 const FAILED_CHECKS = 24;
+// Kitsap's rider alerts (read every few minutes) unread for this long.
+const ALERTS_UNREAD_SECONDS = 24 * 60 * 60;
 // No boat has reported though sailings began over an hour ago and go on (AIS can be patchy).
 const BOATS_QUIET_SECONDS = 60 * 60;
 
@@ -134,6 +137,30 @@ export function changeItems(today, changes = serviceChanges, timetables = system
   });
 }
 
+/**
+ * Kitsap's rider alerts about one of its ferries, now or ahead, that no service change covers: riders see the
+ * notice, but its feeds rarely have the sailings it changes. And whether the alerts can't be read.
+ * @param {number} now - Epoch seconds.
+ * @param {number} startedAt - When the server started.
+ * @param {object} state - kitsapAlertState.
+ * @param {Array<object>} changes - Service changes.
+ * @return {Array<object>} Items.
+ */
+export function kitsapAlertItems(now, startedAt, {alerts, readAt} = kitsapAlertState, changes = serviceChanges) {
+  const items = uncoveredAlerts(alerts, changes)
+      .filter((alert) => !alert.agencyWide && (!alert.periods.length || alert.periods.some(({end}) => !end || end > now)))
+      .map((alert) => ({
+        key: `kitsap-alert:${alert.id}`,
+        text: `${systemNames.kf}: Kitsap's alert "${alert.title}": does it change any sailings?`,
+        soon: true,
+        overdue: false,
+      }));
+  if (now - (readAt ?? startedAt) > ALERTS_UNREAD_SECONDS) {
+    items.push({key: 'kitsap-alerts:unread', text: `${systemNames.kf}: Kitsap's rider alerts can't be read`});
+  }
+  return items;
+}
+
 /** Whether a dated item is in its last days, or past its date. */
 function soon(date, today) {
   return {soon: date <= addDays(today, SOON_DAYS), overdue: date < today};
@@ -185,6 +212,7 @@ export function getAttentionItems(now, startedAt = serverStartedAt) {
     }
   }
   items.push(...changeItems(localParts(now, OWNER_TIME_ZONE).date));
+  items.push(...kitsapAlertItems(now, startedAt));
   if (!process.env.SF511_API_KEY) {
     items.push({
       key: 'key:sf511',

@@ -1,0 +1,366 @@
+[
+ {
+  "uuid": "528396e8-61d8-4b47-822f-ff584dce1fd1",
+  "severityLevel": 3,
+  "cause": 9,
+  "effect": 6,
+  "header_text": [
+   {
+    "id": 671144,
+    "text": "Kingston Fast Ferry will temporarily use WSF dock in Kingston starting Jan. 5",
+    "language": "en"
+   },
+   {
+    "id": 671145,
+    "text": "El ferry rápido de Kingston utilizará temporalmente el muelle de WSF en Kingston a partir del 5 de enero.",
+    "language": "es"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 451936,
+    "text": "The Kingston/Seattle Fast Ferry will operate an alternate schedule out of Washington State Ferries’ (WSF) dock in Kingston until Kitsap Transit’s dock can be put back into service safely.\n\nStarting Tuesday, Jan. 5, Kitsap Transit’s M/V Solano will operate the temporary schedule in between WSF Kingst",
+    "language": "en"
+   },
+   {
+    "id": 451937,
+    "text": "El ferry rápido Kingston/Seattle operará con un horario alternativo desde el muelle de Washington State Ferries (WSF) en Kingston hasta que el muelle de Kitsap Transit pueda volver a estar operativo de forma segura.\n\nA partir del martes 5 de enero, el ferry M/V Solano de Kitsap Transit operará con u",
+    "language": "es"
+   }
+  ],
+  "url": [
+   {
+    "id": 9484,
+    "text": "https://www.kitsaptransit.com/service/category/ferries/kingston-fast-ferry-temporary-schedule-jan-2027",
+    "language": "en"
+   }
+  ],
+  "informed_entity": [
+   {
+    "id": 457823,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "404",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Seattle to Kingston Fast Ferry",
+    "route_short_name": "404",
+    "route_text_color": "ffffff",
+    "route_sort_order": "4"
+   },
+   {
+    "id": 457822,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "401",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Kingston to Seattle Fast Ferry",
+    "route_short_name": "401",
+    "route_text_color": "ffffff",
+    "route_sort_order": "1"
+   }
+  ],
+  "active_period": [
+   {
+    "id": 586793,
+    "start": 1799155544,
+    "end": 1801886403
+   }
+  ],
+  "images": [],
+  "status": "upcoming",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ },
+ {
+  "uuid": "4dea3043-ee10-4fe5-9315-9f1a33a4ae06",
+  "severityLevel": 4,
+  "cause": 7,
+  "effect": 1,
+  "header_text": [
+   {
+    "id": 666566,
+    "text": "Kitsap Transit Holiday Service: Kitsap Transit will not operate on New Year's Day",
+    "language": "en"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 448845,
+    "text": "Kitsap Transit's Routed, ACCESS, Flex, Worker/Driver and Kitsap Ferry services will not operate on New Year's Day, Jan. 1. Kitsap Transit's Customer Service Office, Call Center, ORCA Call Center and Administrative Office will be closed.",
+    "language": "en"
+   }
+  ],
+  "url": [],
+  "informed_entity": [
+   {
+    "id": 455769,
+    "agency_id": "20",
+    "stop_id": null,
+    "route_id": null,
+    "trip_id": null,
+    "schedule_relationship": 0
+   }
+  ],
+  "active_period": [
+   {
+    "id": 580812,
+    "start": 1798804823,
+    "end": 1798869629
+   }
+  ],
+  "images": [],
+  "status": "active",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ },
+ {
+  "uuid": "a48b7d8f-9220-4210-8b30-e1d6f4d5f32e",
+  "severityLevel": 3,
+  "cause": 2,
+  "effect": 4,
+  "header_text": [
+   {
+    "id": 629171,
+    "text": "Route 181 will serve the Port Orchard Ferry Dock while Annapolis Ferry is out of service – 12/1",
+    "language": "en"
+   },
+   {
+    "id": 629172,
+    "text": "La ruta 181 prestará servicio al Port Orchard Ferry Dock mientras el ferry de Annapolis esté Fuera de servicio – 1 de diciembre",
+    "language": "es"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 420955,
+    "text": "Route 181–Annapolis will operate a temporary schedule that serves the Port Orchard Ferry Dock while the Annapolis Ferry is out of service. To view the temporary schedule, visit the Route 181 schedule page on our website.\n\nRoute 181 will operate its regular route but will stop at the Port Orchard Fer",
+    "language": "en"
+   },
+   {
+    "id": 420956,
+    "text": "La ruta 181 – Annapolis operará con un horario temporal que dará servicio al Port Orchard Ferry Dock mientras el ferry de Annapolis esté Fuera de servicio. Para consultar el horario temporal, visite la página de horarios de la ruta 181 en nuestro sitio web.\n\nLa ruta 181 operará su recorrido habitual",
+    "language": "es"
+   }
+  ],
+  "url": [
+   {
+    "id": 8948,
+    "text": "https://www.kitsaptransit.com/service/service-updates/181-annapolis-temporary-schedule",
+    "language": "en"
+   }
+  ],
+  "informed_entity": [
+   {
+    "id": 435532,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "181",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Annapolis",
+    "route_short_name": "181",
+    "route_text_color": "ffffff",
+    "route_sort_order": "13"
+   }
+  ],
+  "active_period": [
+   {
+    "id": 544625,
+    "start": 1796166014,
+    "end": 1799460021
+   }
+  ],
+  "images": [],
+  "status": "active",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ },
+ {
+  "uuid": "09a721b9-9603-4aed-9af1-260c83aa7d84",
+  "severityLevel": 3,
+  "cause": 2,
+  "effect": 6,
+  "header_text": [
+   {
+    "id": 629162,
+    "text": "La ruta 119 prestará servicio al Port Orchard Ferry Dock mientras el ferry de Annapolis esté Fuera de servicio – 1 de diciembre",
+    "language": "es"
+   },
+   {
+    "id": 629161,
+    "text": "Route 119 will serve Port Orchard Ferry Dock while Annapolis Ferry is out of service – 12/1",
+    "language": "en"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 420951,
+    "text": "La ruta 119 – Madrona operará con un horario temporal y un desvío mientras el ferry de Annapolis esté Fuera de servicio , para así dar servicio al muelle del ferry de Annapolis . Para consultar el horario temporal, visite la página de horarios de la ruta 119 en nuestro sitio web.\n\nDurante el desvío,",
+    "language": "es"
+   },
+   {
+    "id": 420950,
+    "text": "Route 119–Madrona will operate a temporary schedule and detour while the Annapolis Ferry is out of service in order to serve the Annapolis Ferry Dock. To view the temporary schedule, visit the Route 119 schedule page on our website.\n\nWhile on detour, Route 119 will bypass Mile Hill Drive, Olney Aven",
+    "language": "en"
+   }
+  ],
+  "url": [
+   {
+    "id": 8947,
+    "text": "https://www.kitsaptransit.com/service/Service-Updates/119-madrona-temporary-schedule#",
+    "language": "en"
+   }
+  ],
+  "informed_entity": [
+   {
+    "id": 435528,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "119",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Madrona",
+    "route_short_name": "119",
+    "route_text_color": "ffffff",
+    "route_sort_order": "12"
+   }
+  ],
+  "active_period": [
+   {
+    "id": 544621,
+    "start": 1796166010,
+    "end": 1799456416
+   }
+  ],
+  "images": [],
+  "status": "active",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ },
+ {
+  "uuid": "ab58a683-2300-4398-ae53-8da35828d10e",
+  "severityLevel": 3,
+  "cause": 2,
+  "effect": 6,
+  "header_text": [
+   {
+    "id": 629113,
+    "text": "El servicio de ferry de Annapolis permanece suspendido hasta nuevo aviso; el ferry de Port Orchard operará con un horario modificado – 12/1",
+    "language": "es"
+   },
+   {
+    "id": 629112,
+    "text": "Annapolis Ferry service remains suspended until further notice; Port Orchard Ferry will operate a modified schedule – 12/1",
+    "language": "en"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 420921,
+    "text": "Annapolis Ferry service remains suspended until further notice due to a shortage of vessels. Kitsap Transit is operating a modified Port Orchard Ferry schedule until we can resume ferry service to Annapolis. Passengers may experience longer lines and delays during peak commute hours. \n\nFrom 5:00 AM ",
+    "language": "en"
+   },
+   {
+    "id": 420922,
+    "text": "El servicio de ferry a Annapolis permanece suspendido hasta nuevo aviso debido a la escasez de embarcaciones. Kitsap Transit opera con un horario modificado para el ferry a Port Orchard hasta que se pueda reanudar el servicio a Annapolis. Los pasajeros podrían experimentar filas más largas y retraso",
+    "language": "es"
+   }
+  ],
+  "url": [
+   {
+    "id": 8944,
+    "text": "https://www.kitsaptransit.com/service/foot-ferry",
+    "language": "en"
+   }
+  ],
+  "informed_entity": [
+   {
+    "id": 435496,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "500",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Port Orchard Foot Ferry",
+    "route_short_name": "500",
+    "route_text_color": "ffffff",
+    "route_sort_order": "6"
+   }
+  ],
+  "active_period": [
+   {
+    "id": 544598,
+    "start": 1796126445,
+    "end": 1799474452
+   }
+  ],
+  "images": [],
+  "status": "active",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ },
+ {
+  "uuid": "be98370a-c1a3-47da-a653-961cd4a7d7f8",
+  "severityLevel": 4,
+  "cause": 9,
+  "effect": 1,
+  "header_text": [
+   {
+    "id": 629081,
+    "text": "Annapolis Ferry service remains suspended until further notice; Port Orchard Ferry will operate a modified schedule – 12/1",
+    "language": "en"
+   },
+   {
+    "id": 629082,
+    "text": "El servicio de ferry de Annapolis permanece suspendido hasta nuevo aviso; el ferry de Port Orchard operará con un horario modificado – 12/1",
+    "language": "es"
+   }
+  ],
+  "description_text": [
+   {
+    "id": 420910,
+    "text": "Annapolis Ferry service remains suspended until further notice due to a shortage of vessels. Kitsap Transit is operating a modified Port Orchard Ferry schedule until we can resume ferry service to Annapolis. Passengers may experience longer lines and delays during peak commute hours. \n\nFrom 5:00 AM ",
+    "language": "en"
+   },
+   {
+    "id": 420911,
+    "text": "El servicio de ferry a Annapolis permanece suspendido hasta nuevo aviso debido a la escasez de embarcaciones. Kitsap Transit opera con un horario modificado para el ferry a Port Orchard hasta que se pueda reanudar el servicio a Annapolis. Los pasajeros podrían experimentar filas más largas y retraso",
+    "language": "es"
+   }
+  ],
+  "url": [
+   {
+    "id": 8943,
+    "text": "https://www.kitsaptransit.com/service/foot-ferry#Annapolis",
+    "language": "en"
+   }
+  ],
+  "informed_entity": [
+   {
+    "id": 435483,
+    "agency_id": null,
+    "stop_id": null,
+    "route_id": "501",
+    "trip_id": null,
+    "schedule_relationship": 0,
+    "route_long_name": "Annapolis Foot Ferry",
+    "route_short_name": "501",
+    "route_text_color": "ffffff",
+    "route_sort_order": "7"
+   }
+  ],
+  "active_period": [
+   {
+    "id": 544585,
+    "start": 1796126402,
+    "end": 1799474412
+   }
+  ],
+  "images": [],
+  "status": "active",
+  "timezone": "America/Los_Angeles",
+  "feedAgencyId": "20"
+ }
+]
